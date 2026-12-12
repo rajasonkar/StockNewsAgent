@@ -530,14 +530,21 @@ public class StockNewsApp extends Application {
             double bodyHeight = Math.max(2, Math.abs(closeY - openY));
             gc.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
 
-            if (candles.size() <= 18 || i % Math.max(1, candles.size() / 12) == 0) {
+            int labelInterval = "Monthly".equals(period)
+                ? 1
+                : Math.max(1, candles.size() / 10);
+            if (i % labelInterval == 0 || i == candles.size() - 1) {
                 java.time.ZonedDateTime date = java.time.Instant.ofEpochSecond(candle.epoch())
                     .atZone(ZoneId.of("Asia/Kolkata"));
-                String labelText = "Monthly".equals(period)
+                String dateText = "Monthly".equals(period)
                     ? date.format(java.time.format.DateTimeFormatter.ofPattern("MMM yy"))
-                    : date.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM"));
+                    : date.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy"));
                 gc.setFill(Color.DARKSLATEGRAY);
-                gc.fillText(labelText, x - 18, height - 18);
+                gc.save();
+                gc.translate(x - 20, height - 10);
+                gc.rotate(-35);
+                gc.fillText(dateText, 0, 0);
+                gc.restore();
             }
         }
 
