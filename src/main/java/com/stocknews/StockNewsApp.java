@@ -14,16 +14,17 @@ import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
-import javafx.scene.chart.LineChart;
-import javafx.scene.chart.NumberAxis;
-import javafx.scene.chart.XYChart;
 
 import java.awt.Desktop;
 import java.io.*;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.paint.Color;
 
 public class StockNewsApp extends Application {
     private final ObservableList<StockSignal> signals = FXCollections.observableArrayList();
@@ -104,22 +105,26 @@ public class StockNewsApp extends Application {
             new Label("Minimum Score:"), minScore);
         filterRow.setStyle("-fx-background-color: white;");
 
-        NumberAxis chartX = new NumberAxis();
-        NumberAxis chartY = new NumberAxis();
-        chartX.setLabel("Trading Days");
-        chartY.setLabel("Price (₹)");
-        LineChart<Number, Number> priceChart = new LineChart<>(chartX, chartY);
-        priceChart.setTitle("Selected Stock Price History - 1 Year");
-        priceChart.setPrefHeight(520);
+        Canvas candleCanvas = new Canvas(1100, 520);
+        candleCanvas.setStyle("-fx-background-color: white;");
 
-        Label technicalLabel = new Label("Select a stock in the News tab to view RSI and moving averages.");
+        ComboBox<String> chartPeriod = new ComboBox<>();
+        chartPeriod.getItems().addAll("Daily", "Monthly");
+        chartPeriod.setValue("Daily");
+
+        HBox chartControls = new HBox(10, new Label("Chart View:"), chartPeriod);
+        Label technicalLabel = new Label("Select a stock to show candlesticks, RSI and moving averages.");
         technicalLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
 
         newsTable.getSelectionModel().selectedItemProperty().addListener((observable, oldItem, item) -> {
-            if (item != null) updatePriceChart(item, priceChart, technicalLabel);
+            if (item != null) updateCandlestickChart(item, candleCanvas, technicalLabel, chartPeriod.getValue());
+        });
+        chartPeriod.valueProperty().addListener((observable, oldValue, newValue) -> {
+            StockSignal item = newsTable.getSelectionModel().getSelectedItem();
+            if (item != null) updateCandlestickChart(item, candleCanvas, technicalLabel, newValue);
         });
 
-        VBox chartContent = new VBox(10, technicalLabel, priceChart);
+        VBox chartContent = new VBox(10, chartControls, technicalLabel, candleCanvas);
         chartContent.setPadding(new Insets(10));
         chartContent.setStyle("-fx-background-color: white;");
         Tab chartTab = new Tab("Charts", chartContent);
@@ -465,19 +470,85 @@ public class StockNewsApp extends Application {
         return null;
     }
 
-    private void updatePriceChart(StockSignal signal, LineChart<Number, Number> chart, Label label) {
-        chart.getData().clear();
-        XYChart.Series<Number, Number> closeSeries = new XYChart.Series<>();
-        closeSeries.setName("Close Price");
-        List<NewsAgent.PricePoint> history = agent.getPriceHistory(signal.getSymbol());
-        int index = 0;
-        for (NewsAgent.PricePoint point : history) {
-            closeSeries.getData().add(new XYChart.Data<>(index++, point.close()));
+    private void updateCandlestickChart(StockSignal signal, Canvas canvas, Label label, String period) {
+        GraphicsContext gc = canvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
+        gc.setFill(Color.WHITE);
+        gc.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
+
+        List<NewsAgent.CandlestickPoint> candles = "Monthly".equals(period)
+            ? agent.getMonthlyCandles(signal.getSymbol())
+            : agent.getCandlestickHistory(signal.getSymbol());
+        if (candles.isEmpty()) {
+            label.setText("No candlestick price history is available for " + signal.getSymbol());
+            return;
         }
-        chart.getData().add(closeSeries);
+
+        double width = canvas.getWidth();
+        double height = canvas.getHeight();
+        double left = 55;
+        double right = 20;
+        double top = 20;
+        double bottom = 45;
+        double plotWidth = width - left - right;
+        double plotHeight = height - top - bottom;
+
+        double minPrice = Double.MAX_VALUE;
+        double maxPrice = -Double.MAX_VALUE;
+        for (NewsAgent.CandlestickPoint candle : candles) {
+            minPrice = Math.min(minPrice, candle.low());
+            maxPrice = Math.max(maxPrice, candle.high());
+        }
+        if (maxPrice == minPrice) maxPrice += 1;
+
+        double priceRange = maxPrice - minPrice;
+        double candleWidth = Math.max(3, Math.min(18, plotWidth / candles.size() * 0.65));
+
+        gc.setStroke(Color.LIGHTGRAY);
+        gc.setLineWidth(1);
+        for (int i = 0; i <= 5; i++) {
+            double y = top + plotHeight * i / 5.0;
+            gc.strokeLine(left, y, width - right, y);
+            double price = maxPrice - priceRange * i / 5.0;
+            gc.setFill(Color.DARKSLATEGRAY);
+            gc.fillText(String.format(Locale.US, "₹%.2f", price), 2, y + 4);
+        }
+
+        for (int i = 0; i < candles.size(); i++) {
+            NewsAgent.CandlestickPoint candle = candles.get(i);
+            double x = left + plotWidth * (i + 0.5) / candles.size();
+            double openY = top + (maxPrice - candle.open()) / priceRange * plotHeight;
+            double closeY = top + (maxPrice - candle.close()) / priceRange * plotHeight;
+            double highY = top + (maxPrice - candle.high()) / priceRange * plotHeight;
+            double lowY = top + (maxPrice - candle.low()) / priceRange * plotHeight;
+
+            boolean positive = candle.close() >= candle.open();
+            gc.setStroke(positive ? Color.GREEN : Color.RED);
+            gc.setFill(positive ? Color.GREEN : Color.RED);
+            gc.strokeLine(x, highY, x, lowY);
+            double bodyTop = Math.min(openY, closeY);
+            double bodyHeight = Math.max(2, Math.abs(closeY - openY));
+            gc.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+
+            if (candles.size() <= 18 || i % Math.max(1, candles.size() / 12) == 0) {
+                java.time.ZonedDateTime date = java.time.Instant.ofEpochSecond(candle.epoch())
+                    .atZone(ZoneId.of("Asia/Kolkata"));
+                String labelText = "Monthly".equals(period)
+                    ? date.format(java.time.format.DateTimeFormatter.ofPattern("MMM yy"))
+                    : date.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM"));
+                gc.setFill(Color.DARKSLATEGRAY);
+                gc.fillText(labelText, x - 18, height - 18);
+            }
+        }
+
+        gc.setStroke(Color.BLACK);
+        gc.strokeLine(left, top, left, height - bottom);
+        gc.strokeLine(left, height - bottom, width - right, height - bottom);
+
         label.setText(String.format(Locale.US,
-            "%s (%s) - RSI(14): %.2f | SMA-50: ₹%.2f | SMA-200: ₹%.2f",
-            signal.getCompany(), signal.getSymbol(), signal.getRsi(), signal.getSma50(), signal.getSma200()));
+            "%s (%s) - RSI(14): %.2f | SMA-50: ₹%.2f | SMA-200: ₹%.2f | %s Candles",
+            signal.getCompany(), signal.getSymbol(), signal.getRsi(), signal.getSma50(),
+            signal.getSma200(), period));
     }
 
     private void openSelected(StockSignal signal) {
@@ -607,7 +678,13 @@ public class StockNewsApp extends Application {
             + "P/L Percentage = ((Exit Price - Entry Price) / Entry Price) x 100.\n"
             + "Example: Entry ₹100, Exit ₹105, 10 shares = Profit ₹50 and +5.00%.\n"
             + "P/L becomes Loss with a red value when the latest price is below the purchase price.\n"
-            + "Click Refresh latest news to recalculate P/L using the newest available live or closing price.\n\n");
+            + "Click Refresh latest news to recalculate P/L using the newest available live or closing price.\n\n"
+            + "CHARTS\n"
+            + "Open the Charts tab and select a stock row to view candlestick price history.\n"
+            + "Daily shows one candlestick per trading day; Monthly aggregates each month into one candle.\n"
+            + "Green candles indicate Close is equal to or above Open. Red candles indicate Close is below Open.\n"
+            + "The chart also shows RSI(14), SMA-50, and SMA-200 values.\n"
+            + "Yahoo price-history availability determines how much chart data can be displayed.\n\n");
 
         helpContent.setStyle("-fx-font-size: 14px; -fx-padding: 10;");
         helpContent.setPrefSize(820, 520);

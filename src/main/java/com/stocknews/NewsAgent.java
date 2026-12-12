@@ -275,6 +275,74 @@ public class NewsAgent {
         return history;
     }
 
+    public record CandlestickPoint(long epoch, double open, double high, double low, double close) {}
+
+    public List<CandlestickPoint> getCandlestickHistory(String symbol) {
+        List<CandlestickPoint> history = new ArrayList<>();
+        String tickerSymbol = TICKER_ALIASES.getOrDefault(symbol, symbol).replace("&", "%26").replace(".", "-");
+        try {
+            URI uri = URI.create("https://query1.finance.yahoo.com/v8/finance/chart/" + tickerSymbol
+                + ".NS?range=1y&interval=1d");
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+            HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
+                .header("User-Agent", "Mozilla/5.0").GET().build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return history;
+
+            java.util.regex.Matcher timestamps = java.util.regex.Pattern
+                .compile("\\\"timestamp\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+            java.util.regex.Matcher opens = java.util.regex.Pattern
+                .compile("\\\"open\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+            java.util.regex.Matcher highs = java.util.regex.Pattern
+                .compile("\\\"high\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+            java.util.regex.Matcher lows = java.util.regex.Pattern
+                .compile("\\\"low\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+            java.util.regex.Matcher closes = java.util.regex.Pattern
+                .compile("\\\"close\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+
+            if (!timestamps.find() || !opens.find() || !highs.find() || !lows.find() || !closes.find()) return history;
+
+            String[] timeValues = timestamps.group(1).split(",");
+            String[] openValues = opens.group(1).split(",");
+            String[] highValues = highs.group(1).split(",");
+            String[] lowValues = lows.group(1).split(",");
+            String[] closeValues = closes.group(1).split(",");
+            int count = Math.min(timeValues.length, Math.min(closeValues.length, Math.min(openValues.length,
+                Math.min(highValues.length, lowValues.length))));
+
+            for (int i = 0; i < count; i++) {
+                if (openValues[i].trim().equals("null") || highValues[i].trim().equals("null")
+                    || lowValues[i].trim().equals("null") || closeValues[i].trim().equals("null")) continue;
+                try {
+                    history.add(new CandlestickPoint(
+                        Long.parseLong(timeValues[i].trim()),
+                        Double.parseDouble(openValues[i].trim()),
+                        Double.parseDouble(highValues[i].trim()),
+                        Double.parseDouble(lowValues[i].trim()),
+                        Double.parseDouble(closeValues[i].trim())));
+                } catch (NumberFormatException ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return history;
+    }
+
+    public List<CandlestickPoint> getMonthlyCandles(String symbol) {
+        LinkedHashMap<String, CandlestickPoint> monthly = new LinkedHashMap<>();
+        for (CandlestickPoint candle : getCandlestickHistory(symbol)) {
+            java.time.Instant instant = java.time.Instant.ofEpochSecond(candle.epoch());
+            java.time.ZonedDateTime date = instant.atZone(ZoneId.of("Asia/Kolkata"));
+            String key = date.getYear() + "-" + date.getMonthValue();
+            CandlestickPoint existing = monthly.get(key);
+            if (existing == null) {
+                monthly.put(key, candle);
+            } else {
+                monthly.put(key, new CandlestickPoint(candle.epoch(), existing.open(),
+                    Math.max(existing.high(), candle.high()), Math.min(existing.low(), candle.low()), candle.close()));
+            }
+        }
+        return new ArrayList<>(monthly.values());
+    }
+
     private TechnicalData fetchTechnicalData(String symbol) {
         List<PricePoint> history = getPriceHistory(symbol);
         List<Double> closes = history.stream().map(PricePoint::close).toList();
