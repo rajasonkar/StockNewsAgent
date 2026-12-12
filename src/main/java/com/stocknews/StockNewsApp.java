@@ -1,5 +1,7 @@
 package com.stocknews;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -11,6 +13,10 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.util.Duration;
+import javafx.scene.chart.LineChart;
+import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.XYChart;
 
 import java.awt.Desktop;
 import java.io.*;
@@ -24,6 +30,13 @@ public class StockNewsApp extends Application {
     private final ObservableList<AnalysisRow> analysisRows = FXCollections.observableArrayList();
     private final NewsAgent agent = new NewsAgent();
     private final Label status = new Label("Ready");
+    private final List<StockSignal> allSignals = new ArrayList<>();
+    private Timeline autoRefresh;
+
+    private ComboBox<String> sourceFilterField;
+    private TextField searchFilterField;
+    private ComboBox<String> sentimentFilterField;
+    private Spinner<Integer> minScoreFilterField;
 
     @Override
     public void start(Stage stage) {
@@ -53,9 +66,69 @@ public class StockNewsApp extends Application {
         HBox controls = new HBox(10, refresh, openNews, pnl, download, help);
         controls.setStyle("-fx-background-color: white;");
 
+        TextField search = new TextField();
+        search.setPromptText("Company or symbol");
+        search.setPrefWidth(180);
+
+        ComboBox<String> sourceFilter = new ComboBox<>();
+        sourceFilter.getItems().add("All Sources");
+        sourceFilter.setValue("All Sources");
+        sourceFilter.setPrefWidth(160);
+
+        sourceFilterField = sourceFilter;
+
+        ComboBox<String> sentimentFilter = new ComboBox<>();
+        sentimentFilter.getItems().addAll("All Sentiments", "Positive", "Neutral", "Negative");
+        sentimentFilter.setValue("All Sentiments");
+        sentimentFilter.setPrefWidth(130);
+
+        Spinner<Integer> minScore = new Spinner<>(-100, 100, 0, 5);
+        minScore.setEditable(true);
+        minScore.setPrefWidth(85);
+
+        searchFilterField = search;
+        sentimentFilterField = sentimentFilter;
+        minScoreFilterField = minScore;
+
+        Runnable applyFilters = () -> applySignalFilters(search.getText(), sourceFilter.getValue(),
+            sentimentFilter.getValue(), minScore.getValue());
+        search.textProperty().addListener((observable, oldValue, newValue) -> applyFilters.run());
+        sourceFilter.valueProperty().addListener((observable, oldValue, newValue) -> applyFilters.run());
+        sentimentFilter.valueProperty().addListener((observable, oldValue, newValue) -> applyFilters.run());
+        minScore.valueProperty().addListener((observable, oldValue, newValue) -> applyFilters.run());
+
+        HBox filterRow = new HBox(10,
+            new Label("Search:"), search,
+            new Label("Source:"), sourceFilter,
+            new Label("Sentiment:"), sentimentFilter,
+            new Label("Minimum Score:"), minScore);
+        filterRow.setStyle("-fx-background-color: white;");
+
+        NumberAxis chartX = new NumberAxis();
+        NumberAxis chartY = new NumberAxis();
+        chartX.setLabel("Trading Days");
+        chartY.setLabel("Price (₹)");
+        LineChart<Number, Number> priceChart = new LineChart<>(chartX, chartY);
+        priceChart.setTitle("Selected Stock Price History - 1 Year");
+        priceChart.setPrefHeight(520);
+
+        Label technicalLabel = new Label("Select a stock in the News tab to view RSI and moving averages.");
+        technicalLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
+        newsTable.getSelectionModel().selectedItemProperty().addListener((observable, oldItem, item) -> {
+            if (item != null) updatePriceChart(item, priceChart, technicalLabel);
+        });
+
+        VBox chartContent = new VBox(10, technicalLabel, priceChart);
+        chartContent.setPadding(new Insets(10));
+        chartContent.setStyle("-fx-background-color: white;");
+        Tab chartTab = new Tab("Charts", chartContent);
+        chartTab.setClosable(false);
+        tabPane.getTabs().add(chartTab);
+
         BorderPane content = new BorderPane(tabPane);
         content.setStyle("-fx-background-color: white;");
-        VBox top = new VBox(8, controls, status, disclaimer);
+        VBox top = new VBox(8, controls, filterRow, status, disclaimer);
         top.setStyle("-fx-background-color: white;");
         top.setPadding(new Insets(10));
         content.setTop(top);
@@ -71,6 +144,10 @@ public class StockNewsApp extends Application {
         stage.setMaximized(true);
         stage.show();
         refresh.fire();
+
+        autoRefresh = new Timeline(new KeyFrame(Duration.minutes(5), event -> refreshNews(newsTable, refresh)));
+        autoRefresh.setCycleCount(Timeline.INDEFINITE);
+        autoRefresh.play();
     }
 
     private TableView<StockSignal> createNewsTable() {
@@ -243,8 +320,32 @@ public class StockNewsApp extends Application {
             }
         });
 
+        TableColumn<AnalysisRow, Double> rsi = new TableColumn<>("RSI (14)");
+        rsi.setPrefWidth(90);
+        rsi.setCellValueFactory(cell -> {
+            StockSignal signal = findAnalysisSignal(cell.getTableView(), cell.getValue().getSymbol());
+            if (signal == null) return new javafx.beans.property.SimpleObjectProperty<>(0.0);
+            return new javafx.beans.property.SimpleObjectProperty<>(signal.getRsi());
+        });
+
+        TableColumn<AnalysisRow, Double> sma50 = new TableColumn<>("SMA 50");
+        sma50.setPrefWidth(110);
+        sma50.setCellValueFactory(cell -> {
+            StockSignal signal = findAnalysisSignal(cell.getTableView(), cell.getValue().getSymbol());
+            if (signal == null) return new javafx.beans.property.SimpleObjectProperty<>(0.0);
+            return new javafx.beans.property.SimpleObjectProperty<>(signal.getSma50());
+        });
+
+        TableColumn<AnalysisRow, Double> sma200 = new TableColumn<>("SMA 200");
+        sma200.setPrefWidth(110);
+        sma200.setCellValueFactory(cell -> {
+            StockSignal signal = findAnalysisSignal(cell.getTableView(), cell.getValue().getSymbol());
+            if (signal == null) return new javafx.beans.property.SimpleObjectProperty<>(0.0);
+            return new javafx.beans.property.SimpleObjectProperty<>(signal.getSma200());
+        });
+
         table.getColumns().addAll(List.of(symbol, company, mentions, sources, sourceNames,
-            positive, negative, neutral, bestScore, avgRR));
+            positive, negative, neutral, bestScore, avgRR, rsi, sma50, sma200));
         table.setPrefWidth(1500);
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
         return table;
@@ -291,6 +392,15 @@ public class StockNewsApp extends Application {
             }
             signals.setAll(refreshed);
             updateAnalysis(refreshed);
+            allSignals.clear();
+            allSignals.addAll(refreshed);
+            updateSourceFilterOptions(refreshed);
+            applySignalFilters(
+                searchFilterField == null ? "" : searchFilterField.getText(),
+                sourceFilterField == null ? "All Sources" : sourceFilterField.getValue(),
+                sentimentFilterField == null ? "All Sentiments" : sentimentFilterField.getValue(),
+                minScoreFilterField == null ? 0 : minScoreFilterField.getValue());
+
             status.setText("Updated: " + DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").format(java.time.LocalDateTime.now()));
             refresh.setDisable(false);
         });
@@ -301,6 +411,37 @@ public class StockNewsApp extends Application {
         Thread thread = new Thread(task, "news-refresh");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private void applySignalFilters(String searchText, String sourceName,
+                                    String sentimentName, int minScore) {
+        String query = searchText == null ? "" : searchText.toLowerCase(Locale.ROOT).trim();
+        List<StockSignal> filtered = new ArrayList<>();
+        for (StockSignal signal : allSignals) {
+            boolean matchesSearch = query.isEmpty()
+                || signal.getSymbol().toLowerCase(Locale.ROOT).contains(query)
+                || signal.getCompany().toLowerCase(Locale.ROOT).contains(query);
+            boolean matchesSource = "All Sources".equals(sourceName)
+                || Objects.equals(sourceName, signal.getSource());
+            boolean matchesSentiment = "All Sentiments".equals(sentimentName)
+                || Objects.equals(sentimentName, signal.getSentiment());
+            boolean matchesScore = signal.getScore() >= minScore;
+            if (matchesSearch && matchesSource && matchesSentiment && matchesScore) filtered.add(signal);
+        }
+        signals.setAll(filtered);
+        status.setText(filtered.size() + " of " + allSignals.size() + " news recommendations shown");
+    }
+
+    private void updateSourceFilterOptions(List<StockSignal> refreshed) {
+        if (sourceFilterField == null) return;
+        String selected = sourceFilterField.getValue();
+        SortedSet<String> sources = new TreeSet<>();
+        sources.add("All Sources");
+        for (StockSignal signal : refreshed) {
+            if (signal.getSource() != null && !signal.getSource().isBlank()) sources.add(signal.getSource());
+        }
+        sourceFilterField.getItems().setAll(sources);
+        sourceFilterField.setValue(sources.contains(selected) ? selected : "All Sources");
     }
 
     private void updateAnalysis(List<StockSignal> signalList) {
@@ -315,6 +456,28 @@ public class StockNewsApp extends Application {
             .thenComparing(AnalysisRow::getBestScore).reversed()
             .thenComparing(AnalysisRow::getSymbol));
         analysisRows.setAll(sorted);
+    }
+
+    private StockSignal findAnalysisSignal(TableView<AnalysisRow> table, String symbol) {
+        for (StockSignal signal : allSignals) {
+            if (signal.getSymbol().equals(symbol)) return signal;
+        }
+        return null;
+    }
+
+    private void updatePriceChart(StockSignal signal, LineChart<Number, Number> chart, Label label) {
+        chart.getData().clear();
+        XYChart.Series<Number, Number> closeSeries = new XYChart.Series<>();
+        closeSeries.setName("Close Price");
+        List<NewsAgent.PricePoint> history = agent.getPriceHistory(signal.getSymbol());
+        int index = 0;
+        for (NewsAgent.PricePoint point : history) {
+            closeSeries.getData().add(new XYChart.Data<>(index++, point.close()));
+        }
+        chart.getData().add(closeSeries);
+        label.setText(String.format(Locale.US,
+            "%s (%s) - RSI(14): %.2f | SMA-50: ₹%.2f | SMA-200: ₹%.2f",
+            signal.getCompany(), signal.getSymbol(), signal.getRsi(), signal.getSma50(), signal.getSma200()));
     }
 
     private void openSelected(StockSignal signal) {

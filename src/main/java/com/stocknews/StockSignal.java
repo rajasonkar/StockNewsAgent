@@ -23,6 +23,9 @@ public class StockSignal {
     private final DoubleProperty profitLossPercent = new SimpleDoubleProperty();
     private final BooleanProperty pnlCalculated = new SimpleBooleanProperty(false);
     private final DoubleProperty exitPrice = new SimpleDoubleProperty();
+    private final DoubleProperty rsi = new SimpleDoubleProperty();
+    private final DoubleProperty sma50 = new SimpleDoubleProperty();
+    private final DoubleProperty sma200 = new SimpleDoubleProperty();
 
     public StockSignal(String symbol, String company, int score, String sentiment,
                        String headline, String source, String url,
@@ -47,6 +50,9 @@ public class StockSignal {
         this.profitLossAmount.set(0);
         this.profitLossPercent.set(0);
         this.exitPrice.set(currentPrice);
+        this.rsi.set(0);
+        this.sma50.set(0);
+        this.sma200.set(0);
     }
 
     public void setSerial(int serial) { this.serial.set(serial); }
@@ -69,6 +75,9 @@ public class StockSignal {
     public void setProfitLossPercent(double profitLossPercent) { this.profitLossPercent.set(profitLossPercent); }
     public void setPnlCalculated(boolean pnlCalculated) { this.pnlCalculated.set(pnlCalculated); }
     public void setExitPrice(double exitPrice) { this.exitPrice.set(exitPrice); }
+    public void setRsi(double rsi) { this.rsi.set(rsi); }
+    public void setSma50(double sma50) { this.sma50.set(sma50); }
+    public void setSma200(double sma200) { this.sma200.set(sma200); }
 
     public String getSymbol() { return symbol.get(); }
     public String getCompany() { return company.get(); }
@@ -90,4 +99,7 @@ public class StockSignal {
     public double getProfitLossPercent() { return profitLossPercent.get(); }
     public boolean isPnlCalculated() { return pnlCalculated.get(); }
     public double getExitPrice() { return exitPrice.get(); }
+    public double getRsi() { return rsi.get(); }
+    public double getSma50() { return sma50.get(); }
+    public double getSma200() { return sma200.get(); }
 }

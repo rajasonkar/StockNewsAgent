@@ -53,6 +53,8 @@ public class NewsAgent {
         Map<String, Candidate> candidates = new LinkedHashMap<>();
         Map<String, Double> priceCache = new HashMap<>();
         List<StockSignal> result = new ArrayList<>();
+        Set<String> duplicateKeys = new HashSet<>();
+        Map<String, TechnicalData> technicalCache = new HashMap<>();
         List<String> feeds = List.of(
             "https://www.moneycontrol.com/rss/latestnews.xml",
             "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
@@ -108,11 +110,22 @@ public class NewsAgent {
                                 .format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm"));
                             int holdDays = positive ? 7 : "Negative".equals(sentimentName) ? 2 : 5;
 
-                            result.add(new StockSignal(stock.getKey(), stock.getValue(), score,
+                            String normalizedTitle = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+                            String duplicateKey = stock.getKey() + "|" + sourceName(feedUrl, feedUrl) + "|" + normalizedTitle;
+                            if (duplicateKeys.contains(duplicateKey)) continue;
+                            duplicateKeys.add(duplicateKey);
+
+                            TechnicalData technical = technicalCache.computeIfAbsent(stock.getKey(), this::fetchTechnicalData);
+
+                            StockSignal signal = new StockSignal(stock.getKey(), stock.getValue(), score,
                                 sentimentName, title, sourceName(feedUrl, feedUrl),
                                 entry.getLink() == null ? feedUrl : entry.getLink(),
                                 currentPrice, entryPrice, targetPrice, stopLoss, riskRewardRatio,
-                                0, newsDate, holdDays));
+                                0, newsDate, holdDays);
+                            signal.setRsi(technical.rsi);
+                            signal.setSma50(technical.sma50);
+                            signal.setSma200(technical.sma200);
+                            result.add(signal);
                         }
                     }
                 }
@@ -228,7 +241,83 @@ public class NewsAgent {
         return 0;
     }
 
+    public record PricePoint(long epoch, double close) {}
+
+    public List<PricePoint> getPriceHistory(String symbol) {
+        List<PricePoint> history = new ArrayList<>();
+        String tickerSymbol = TICKER_ALIASES.getOrDefault(symbol, symbol).replace("&", "%26").replace(".", "-");
+        try {
+            URI uri = URI.create("https://query1.finance.yahoo.com/v8/finance/chart/" + tickerSymbol
+                + ".NS?range=1y&interval=1d");
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+            HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).header("User-Agent", "Mozilla/5.0").GET().build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return history;
+
+            java.util.regex.Matcher timestamps = java.util.regex.Pattern
+                .compile("\\\"timestamp\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+            java.util.regex.Matcher closes = java.util.regex.Pattern
+                .compile("\\\"close\\\"\\s*:\\s*\\[(.*?)\\]").matcher(response.body());
+            if (!timestamps.find() || !closes.find()) return history;
+
+            String[] timeValues = timestamps.group(1).split(",");
+            String[] closeValues = closes.group(1).split(",");
+            int count = Math.min(timeValues.length, closeValues.length);
+            for (int i = 0; i < count; i++) {
+                if (closeValues[i].trim().equals("null")) continue;
+                try {
+                    long epoch = Long.parseLong(timeValues[i].trim());
+                    double close = Double.parseDouble(closeValues[i].trim());
+                    history.add(new PricePoint(epoch, close));
+                } catch (NumberFormatException ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return history;
+    }
+
+    private TechnicalData fetchTechnicalData(String symbol) {
+        List<PricePoint> history = getPriceHistory(symbol);
+        List<Double> closes = history.stream().map(PricePoint::close).toList();
+        double sma50 = simpleMovingAverage(closes, 50);
+        double sma200 = simpleMovingAverage(closes, 200);
+        double rsi = relativeStrengthIndex(closes, 14);
+        return new TechnicalData(rsi, sma50, sma200);
+    }
+
+    private double simpleMovingAverage(List<Double> values, int period) {
+        if (values.size() < period) return 0;
+        double sum = 0;
+        for (int i = values.size() - period; i < values.size(); i++) sum += values.get(i);
+        return round(sum / period);
+    }
+
+    private double relativeStrengthIndex(List<Double> values, int period) {
+        if (values.size() <= period) return 0;
+        double gains = 0;
+        double losses = 0;
+        for (int i = values.size() - period; i < values.size(); i++) {
+            double change = values.get(i) - values.get(i - 1);
+            if (change > 0) gains += change;
+            else losses += Math.abs(change);
+        }
+        if (gains + losses == 0) return 0;
+        if (losses == 0) return 100;
+        double rs = gains / losses;
+        return round(100 - (100 / (1 + rs)));
+    }
+
     private double round(double value) {
         return Math.round(value * 100.0) / 100.0;
+    }
+
+    private static class TechnicalData {
+        final double rsi;
+        final double sma50;
+        final double sma200;
+        TechnicalData(double rsi, double sma50, double sma200) {
+            this.rsi = rsi;
+            this.sma50 = sma50;
+            this.sma200 = sma200;
+        }
     }
 }
