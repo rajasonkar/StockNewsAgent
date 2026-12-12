@@ -28,7 +28,6 @@ public class StockNewsApp extends Application {
     @Override
     public void start(Stage stage) {
         TableView<StockSignal> table = createTable();
-
         table.setItems(signals);
 
         Button refresh = new Button("Refresh latest news");
@@ -53,7 +52,13 @@ public class StockNewsApp extends Application {
         root.setTop(top);
         root.setPadding(new Insets(0, 10, 10, 10));
 
-        Scene scene = new Scene(root, 1320, 620);
+        ScrollPane applicationScroller = new ScrollPane(root);
+        applicationScroller.setFitToWidth(true);
+        applicationScroller.setFitToHeight(true);
+        applicationScroller.setPannable(true);
+        applicationScroller.setStyle("-fx-background-color: white; -fx-background: white;");
+
+        Scene scene = new Scene(applicationScroller, 1320, 620);
         scene.getStylesheets().add(getClass().getResource("/stock-news.css").toExternalForm());
         scene.getRoot().setStyle("-fx-base: white; -fx-background-color: white;"
             + " -fx-control-inner-background: white;"
@@ -251,10 +256,14 @@ public class StockNewsApp extends Application {
     }
 
     private void showHelp() {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Stock News Agent Help");
-        alert.setHeaderText("How to use the application");
-        alert.setContentText("SENTIMENT\n"
+        Dialog<Void> helpDialog = new Dialog<>();
+        helpDialog.setTitle("Stock News Agent Help");
+        helpDialog.setHeaderText("How to use the application");
+
+        TextArea helpContent = new TextArea();
+        helpContent.setEditable(false);
+        helpContent.setWrapText(true);
+        helpContent.setText("SENTIMENT\n"
             + "Sentiment describes whether a news headline is positive, negative, or neutral.\n"
             + "Example: 'TCS wins a large contract' is Positive; 'SBI reports heavy losses' is Negative.\n\n"
             + "SCORE\n"
@@ -279,6 +288,10 @@ public class StockNewsApp extends Application {
             + "NEWS DATE RANGE\n"
             + "Only news published within the most recent 7 days is shown.\n"
             + "Older RSS entries are excluded, and entries without a valid publication date are skipped.\n\n"
+            + "NEWS SOURCES\n"
+            + "Moneycontrol, Economic Times, NDTV Profit, Mint, Business Standard, and BusinessLine.\n"
+            + "Additional Google News searches cover HDFC, StockEdge, and INDMoney topics.\n"
+            + "Direct proprietary feeds from StockEdge and INDMoney are not added unless authorized.\n\n"
 
             + "USE\n"
             + "1. Refresh to load all current news and prices.\n"
@@ -286,7 +299,24 @@ public class StockNewsApp extends Application {
             + "3. Select a row to read it clearly; selected rows use a dark blue background.\n"
             + "4. Open the selected news or download the complete CSV report.\n\n"
             + "This tool is for research only and not investment advice.");
-        alert.showAndWait();
+        helpContent.setStyle("-fx-font-size: 14px; -fx-padding: 10;");
+        helpContent.setPrefSize(820, 520);
+        helpDialog.getDialogPane().setContent(helpContent);
+        helpDialog.getDialogPane().setPrefSize(860, 620);
+        helpDialog.getDialogPane().getStylesheets().add(
+            getClass().getResource("/stock-news.css").toExternalForm());
+
+        ButtonType closeButton = new ButtonType("Close", ButtonBar.ButtonData.OK_DONE);
+        helpDialog.getDialogPane().getButtonTypes().addAll(closeButton);
+
+        helpDialog.setResultConverter(dialogButton -> {
+            if (dialogButton == closeButton) {
+                return null;
+            }
+            return null;
+        });
+
+        helpDialog.showAndWait();
     }
 
     public static void main(String[] args) {

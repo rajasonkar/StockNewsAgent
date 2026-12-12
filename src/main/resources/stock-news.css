@@ -33,3 +33,23 @@ root, .pane, .border-pane, .v-box, .h-box, .table-view,
     -fx-background-color: #cfcfcf;
     -fx-background-radius: 6;
 }
+
+.text-area,
+.text-area .content,
+.text-area .scroll-pane,
+.text-area .scroll-pane .viewport,
+.dialog-pane,
+.dialog-pane .content {
+    -fx-background-color: white;
+}
+
+.text-area {
+    -fx-text-fill: #111111;
+    -fx-font-size: 14px;
+}
+
+.dialog-pane .button {
+    -fx-background-color: #1f4e78;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}

@@ -57,7 +57,13 @@ public class NewsAgent {
             "https://www.moneycontrol.com/rss/latestnews.xml",
             "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
             "https://economictimes.indiatimes.com/markets/stocks/earnings/rssfeeds/23293966.cms",
-            "https://feeds.feedburner.com/NDTVProfit-Latest"
+            "https://feeds.feedburner.com/NDTVProfit-Latest",
+            "https://www.livemint.com/rss/markets",
+            "https://www.business-standard.com/rss/markets-106.rss",
+            "https://www.thehindubusinessline.com/markets/feeder/default.rss",
+            "https://news.google.com/rss/search?q=HDFC+stocks+Indian+markets+when:7d&hl=en-IN&gl=IN&ceid=IN:en",
+            "https://news.google.com/rss/search?q=StockEdge+India+stock+market+when:7d&hl=en-IN&gl=IN&ceid=IN:en",
+            "https://news.google.com/rss/search?q=INDmoney+Indian+stock+market+when:7d&hl=en-IN&gl=IN&ceid=IN:en"
         );
 
         for (String feedUrl : feeds) {
@@ -103,7 +109,7 @@ public class NewsAgent {
                             int holdDays = positive ? 7 : "Negative".equals(sentimentName) ? 2 : 5;
 
                             result.add(new StockSignal(stock.getKey(), stock.getValue(), score,
-                                sentimentName, title, sourceName(feedUrl),
+                                sentimentName, title, sourceName(feedUrl, feedUrl),
                                 entry.getLink() == null ? feedUrl : entry.getLink(),
                                 currentPrice, entryPrice, targetPrice, stopLoss, riskRewardRatio,
                                 0, newsDate, holdDays));
@@ -143,13 +149,22 @@ public class NewsAgent {
         return html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
     }
 
-    private String sourceName(String url) {
+    private String sourceName(String url, String feedUrl) {
         try {
             String host = URI.create(url).getHost();
             if (host == null) return "News RSS";
             if (host.contains("moneycontrol")) return "Moneycontrol";
             if (host.contains("economictimes")) return "Economic Times";
             if (host.contains("ndtv")) return "NDTV Profit";
+            if (host.contains("livemint")) return "Mint";
+            if (host.contains("business-standard")) return "Business Standard";
+            if (host.contains("businessline")) return "BusinessLine";
+            if (host.contains("news.google")) {
+                if (feedUrl.contains("HDFC")) return "HDFC / Google News";
+                if (feedUrl.contains("StockEdge")) return "StockEdge / Google News";
+                if (feedUrl.contains("INDmoney")) return "INDmoney / Google News";
+                return "Google News";
+            }
             return host;
         } catch (Exception e) { return "News RSS"; }
     }
