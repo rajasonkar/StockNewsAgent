@@ -60,10 +60,12 @@ public class StockNewsApp extends Application {
         content.setPadding(new Insets(0, 10, 10, 10));
 
         ScrollPane applicationScroller = new ScrollPane(content);
-        applicationScroller.setFitToWidth(true);
+        applicationScroller.setFitToWidth(false);
         applicationScroller.setFitToHeight(true);
+        applicationScroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        applicationScroller.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         applicationScroller.setPannable(true);
-        applicationScroller.setStyle("-fx-background-color: white; -fx-background: white;");
+        content.setPrefWidth(1800);
 
         Scene scene = new Scene(applicationScroller, 1320, 620);
         scene.getStylesheets().add(getClass().getResource("/stock-news.css").toExternalForm());
@@ -191,7 +193,8 @@ public class StockNewsApp extends Application {
             };
             return row;
         });
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        table.setPrefWidth(1800);
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
         return table;
     }
 
@@ -248,7 +251,8 @@ public class StockNewsApp extends Application {
 
         table.getColumns().addAll(List.of(symbol, company, mentions, sources, sourceNames,
             positive, negative, neutral, bestScore, avgRR));
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        table.setPrefWidth(1500);
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
         return table;
     }
 
