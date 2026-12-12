@@ -64,9 +64,9 @@ public class StockNewsApp extends Application {
         ScrollPane applicationScroller = new ScrollPane(content);
         applicationScroller.setFitToWidth(false);
         applicationScroller.setFitToHeight(true);
-        applicationScroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        applicationScroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         applicationScroller.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        applicationScroller.setPannable(true);
+        applicationScroller.setPannable(false);
         content.setPrefWidth(1800);
 
         Scene scene = new Scene(applicationScroller, 1320, 620);
@@ -130,20 +130,6 @@ public class StockNewsApp extends Application {
         holdDays.setPrefWidth(90);
         holdDays.setCellValueFactory(new PropertyValueFactory<>("holdDays"));
 
-        TableColumn<StockSignal, Integer> quantity = new TableColumn<>("Number of Shares");
-        quantity.setPrefWidth(75);
-        quantity.setCellValueFactory(new PropertyValueFactory<>("quantity"));
-
-        TableColumn<StockSignal, Double> pnlAmount = new TableColumn<>("P/L Amount");
-        pnlAmount.setPrefWidth(110);
-        pnlAmount.setCellValueFactory(new PropertyValueFactory<>("profitLossAmount"));
-        pnlAmount.setCellFactory(col -> pnlAmountCell(false));
-
-        TableColumn<StockSignal, Double> pnlPercent = new TableColumn<>("P/L %");
-        pnlPercent.setPrefWidth(90);
-        pnlPercent.setCellValueFactory(new PropertyValueFactory<>("profitLossPercent"));
-        pnlPercent.setCellFactory(col -> pnlAmountCell(true));
-
         TableColumn<StockSignal, String> headline = new TableColumn<>("Latest headline");
         headline.setPrefWidth(260);
         headline.setCellValueFactory(new PropertyValueFactory<>("headline"));
@@ -153,7 +139,7 @@ public class StockNewsApp extends Application {
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
 
         table.getColumns().addAll(List.of(serial, symbol, company, newsDate, score, sentiment,
-            current, entry, exit, target, stop, riskReward, holdDays, quantity, pnlAmount, pnlPercent, headline, source));
+            current, entry, exit, target, stop, riskReward, holdDays, headline, source));
 
         table.setRowFactory(tv -> {
             TableRow<StockSignal> row = new TableRow<>() {
@@ -362,15 +348,14 @@ public class StockNewsApp extends Application {
         if (file == null) return;
 
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Exit Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Number of Shares,P/L Amount,P/L %,Headline,Source,URL\n");
+            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Exit Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Headline,Source,URL\n");
             for (StockSignal signal : signals) {
                 writer.write(String.join(",",
                     String.valueOf(signal.getSerial()), csv(signal.getSymbol()), csv(signal.getCompany()),
                     csv(signal.getNewsDate()), String.valueOf(signal.getScore()), csv(signal.getSentiment()),
                     price(signal.getCurrentPrice()), price(signal.getEntryPrice()), price(signal.getExitPrice()),
                     price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal),
-                    String.valueOf(signal.getHoldDays()), String.valueOf(signal.getQuantity()),
-                    pnlAmountCsv(signal), pnlPercentCsv(signal), csv(signal.getHeadline()),
+                    String.valueOf(signal.getHoldDays()), csv(signal.getHeadline()),
                     csv(signal.getSource()), csv(signal.getUrl())));
                 writer.newLine();
             }
