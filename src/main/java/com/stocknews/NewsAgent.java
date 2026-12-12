@@ -97,8 +97,14 @@ public class NewsAgent {
         List<StockSignal> result = new ArrayList<>();
         for (Candidate candidate : candidates.values()) {
             if (candidate.score > 0) {
+                double currentPrice = fetchCurrentPrice(candidate.symbol);
+                double entryPrice = currentPrice;
+                boolean positive = "Positive".equals(candidate.sentiment);
+                double targetPrice = currentPrice > 0 ? round(currentPrice * (positive ? 1.05 : 1.02)) : 0;
+                double stopLoss = currentPrice > 0 ? round(currentPrice * (positive ? 0.97 : 0.985)) : 0;
                 result.add(new StockSignal(candidate.symbol, candidate.company, candidate.score,
-                    candidate.sentiment, candidate.headline, candidate.source, candidate.url));
+                    candidate.sentiment, candidate.headline, candidate.source, candidate.url,
+                    currentPrice, entryPrice, targetPrice, stopLoss));
             }
         }
         result.sort(Comparator.comparingInt(StockSignal::getScore).reversed());
@@ -149,5 +155,27 @@ public class NewsAgent {
             this.company = company;
             this.score = score;
         }
+    }
+
+    private double fetchCurrentPrice(String symbol) {
+        try {
+            String ticker = symbol.replace("&", "-").replace(".", "-") + ".NS";
+            URI uri = URI.create("https://query1.finance.yahoo.com/v8/finance/chart/" + ticker + "?range=1d&interval=1m");
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+            HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(12))
+                .header("User-Agent", "Mozilla/5.0").GET().build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return 0;
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("\\\"regularMarketPrice\\\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)")
+                .matcher(response.body());
+            if (matcher.find()) return Double.parseDouble(matcher.group(1));
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    private double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 }

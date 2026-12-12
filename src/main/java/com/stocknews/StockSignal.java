@@ -10,9 +10,14 @@ public class StockSignal {
     private final StringProperty headline = new SimpleStringProperty();
     private final StringProperty source = new SimpleStringProperty();
     private final StringProperty url = new SimpleStringProperty();
+    private final DoubleProperty currentPrice = new SimpleDoubleProperty();
+    private final DoubleProperty entryPrice = new SimpleDoubleProperty();
+    private final DoubleProperty targetPrice = new SimpleDoubleProperty();
+    private final DoubleProperty stopLoss = new SimpleDoubleProperty();
 
     public StockSignal(String symbol, String company, int score, String sentiment,
-                       String headline, String source, String url) {
+                       String headline, String source, String url,
+                       double currentPrice, double entryPrice, double targetPrice, double stopLoss) {
         this.symbol.set(symbol);
         this.company.set(company);
         this.score.set(score);
@@ -20,6 +25,10 @@ public class StockSignal {
         this.headline.set(headline);
         this.source.set(source);
         this.url.set(url);
+        this.currentPrice.set(currentPrice);
+        this.entryPrice.set(entryPrice);
+        this.targetPrice.set(targetPrice);
+        this.stopLoss.set(stopLoss);
     }
 
     public String getSymbol() { return symbol.get(); }
@@ -29,4 +38,8 @@ public class StockSignal {
     public String getHeadline() { return headline.get(); }
     public String getSource() { return source.get(); }
     public String getUrl() { return url.get(); }
+    public double getCurrentPrice() { return currentPrice.get(); }
+    public double getEntryPrice() { return entryPrice.get(); }
+    public double getTargetPrice() { return targetPrice.get(); }
+    public double getStopLoss() { return stopLoss.get(); }
 }
