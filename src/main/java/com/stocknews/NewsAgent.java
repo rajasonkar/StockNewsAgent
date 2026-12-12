@@ -57,6 +57,9 @@ public class NewsAgent {
         Map<String, TechnicalData> technicalCache = new HashMap<>();
         List<String> feeds = List.of(
             "https://www.moneycontrol.com/rss/latestnews.xml",
+            "https://www.moneycontrol.com/rss/marketreports.xml",
+            "https://www.moneycontrol.com/rss/marketoutlook.xml",
+            "https://www.moneycontrol.com/rss/stockmarket.xml",
             "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
             "https://economictimes.indiatimes.com/markets/stocks/earnings/rssfeeds/23293966.cms",
             "https://feeds.feedburner.com/NDTVProfit-Latest",
