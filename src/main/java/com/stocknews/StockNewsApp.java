@@ -276,6 +276,10 @@ public class StockNewsApp extends Application {
             + "Positive news: 7 days, Neutral news: 5 days, Negative news: 2 days.\n"
             + "Example: A positive TCS setup with TP ₹105 and SL ₹97 could be reviewed after 7 days.\n"
             + "Holding estimates are not guarantees; exit earlier if price or news conditions change.\n\n"
+            + "NEWS DATE RANGE\n"
+            + "Only news published within the most recent 7 days is shown.\n"
+            + "Older RSS entries are excluded, and entries without a valid publication date are skipped.\n\n"
+
             + "USE\n"
             + "1. Refresh to load all current news and prices.\n"
             + "2. Scroll vertically or horizontally to review every recommendation.\n"

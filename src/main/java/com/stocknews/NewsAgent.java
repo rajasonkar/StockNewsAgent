@@ -66,15 +66,20 @@ public class NewsAgent {
                 for (SyndEntry entry : feed.getEntries()) {
                     String title = entry.getTitle() == null ? "" : entry.getTitle();
                     String description = entry.getDescription() == null ? "" : entry.getDescription().getValue();
+                    Instant published = entry.getPublishedDate() == null
+                        ? (entry.getUpdatedDate() == null ? null : entry.getUpdatedDate().toInstant())
+                        : entry.getPublishedDate().toInstant();
+
+                    if (published == null) continue;
+                    Instant now = Instant.now();
+                    long ageHours = ChronoUnit.HOURS.between(published, now);
+                    if (ageHours < 0 || ageHours > 168) continue;
+
                     String text = (title + " " + stripHtml(description)).toLowerCase(Locale.ROOT);
 
                     for (Map.Entry<String, String> stock : COMPANIES.entrySet()) {
                         if (containsStock(text, stock.getKey(), stock.getValue())) {
                             int sentiment = sentiment(text);
-                            Instant published = entry.getPublishedDate() == null
-                                ? (entry.getUpdatedDate() == null ? Instant.now() : entry.getUpdatedDate().toInstant())
-                                : entry.getPublishedDate().toInstant();
-                            int ageHours = (int) ChronoUnit.HOURS.between(published, Instant.now());
                             int ageScore = ageHours <= 24 ? 20 : ageHours <= 72 ? 10 : 0;
                             int score = ageScore + sentiment * 15;
 
