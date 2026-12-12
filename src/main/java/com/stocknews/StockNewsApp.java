@@ -1,9 +1,8 @@
 package com.stocknews;
 
 import javafx.application.Application;
-import javafx.application.Platform;
-import javafx.beans.property.*;
-import javafx.collections.*;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
@@ -18,22 +17,29 @@ import java.io.*;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
+import java.util.*;
 
 public class StockNewsApp extends Application {
     private final ObservableList<StockSignal> signals = FXCollections.observableArrayList();
+    private final ObservableList<AnalysisRow> analysisRows = FXCollections.observableArrayList();
     private final NewsAgent agent = new NewsAgent();
     private final Label status = new Label("Ready");
 
     @Override
     public void start(Stage stage) {
-        TableView<StockSignal> table = createTable();
-        table.setItems(signals);
+        TableView<StockSignal> newsTable = createNewsTable();
+        TableView<AnalysisRow> analysisTable = createAnalysisTable();
+
+        Tab newsTab = new Tab("News", newsTable);
+        newsTab.setClosable(false);
+        Tab analysisTab = new Tab("Analysis", analysisTable);
+        analysisTab.setClosable(false);
+        TabPane tabPane = new TabPane(newsTab, analysisTab);
 
         Button refresh = new Button("Refresh latest news");
-        refresh.setOnAction(e -> refreshNews(table, refresh));
+        refresh.setOnAction(e -> refreshNews(newsTable, refresh));
         Button openNews = new Button("Open selected news");
-        openNews.setOnAction(e -> openSelected(table.getSelectionModel().getSelectedItem()));
+        openNews.setOnAction(e -> openSelected(newsTable.getSelectionModel().getSelectedItem()));
         Button download = new Button("Download Report");
         download.setOnAction(e -> downloadReport(stage));
         Button help = new Button("Help");
@@ -44,15 +50,16 @@ public class StockNewsApp extends Application {
 
         HBox controls = new HBox(10, refresh, openNews, download, help);
         controls.setStyle("-fx-background-color: white;");
-        BorderPane root = new BorderPane(table);
-        root.setStyle("-fx-background-color: white;");
+
+        BorderPane content = new BorderPane(tabPane);
+        content.setStyle("-fx-background-color: white;");
         VBox top = new VBox(8, controls, status, disclaimer);
         top.setStyle("-fx-background-color: white;");
         top.setPadding(new Insets(10));
-        root.setTop(top);
-        root.setPadding(new Insets(0, 10, 10, 10));
+        content.setTop(top);
+        content.setPadding(new Insets(0, 10, 10, 10));
 
-        ScrollPane applicationScroller = new ScrollPane(root);
+        ScrollPane applicationScroller = new ScrollPane(content);
         applicationScroller.setFitToWidth(true);
         applicationScroller.setFitToHeight(true);
         applicationScroller.setPannable(true);
@@ -61,8 +68,8 @@ public class StockNewsApp extends Application {
         Scene scene = new Scene(applicationScroller, 1320, 620);
         scene.getStylesheets().add(getClass().getResource("/stock-news.css").toExternalForm());
         scene.getRoot().setStyle("-fx-base: white; -fx-background-color: white;"
-            + " -fx-control-inner-background: white;"
-            + " -fx-focus-color: transparent; -fx-faint-focus-color: transparent;");
+            + " -fx-control-inner-background: white; -fx-focus-color: transparent;");
+
         stage.setTitle("Indian Stock News Agent");
         stage.setScene(scene);
         stage.setMaximized(true);
@@ -70,25 +77,30 @@ public class StockNewsApp extends Application {
         refresh.fire();
     }
 
-    private TableView<StockSignal> createTable() {
-        TableView<StockSignal> table = new TableView<>();
+    private TableView<StockSignal> createNewsTable() {
+        TableView<StockSignal> table = new TableView<>(signals);
         table.setStyle("-fx-background-color: white;");
 
         TableColumn<StockSignal, Integer> serial = new TableColumn<>("S. No.");
         serial.setPrefWidth(55);
         serial.setCellValueFactory(new PropertyValueFactory<>("serial"));
+
         TableColumn<StockSignal, String> symbol = new TableColumn<>("Symbol");
         symbol.setPrefWidth(90);
         symbol.setCellValueFactory(new PropertyValueFactory<>("symbol"));
+
         TableColumn<StockSignal, String> company = new TableColumn<>("Company");
         company.setPrefWidth(155);
         company.setCellValueFactory(new PropertyValueFactory<>("company"));
+
         TableColumn<StockSignal, String> newsDate = new TableColumn<>("News Date");
         newsDate.setPrefWidth(145);
         newsDate.setCellValueFactory(new PropertyValueFactory<>("newsDate"));
+
         TableColumn<StockSignal, Integer> score = new TableColumn<>("Score");
         score.setPrefWidth(65);
         score.setCellValueFactory(new PropertyValueFactory<>("score"));
+
         TableColumn<StockSignal, String> sentiment = new TableColumn<>("Sentiment");
         sentiment.setPrefWidth(85);
         sentiment.setCellValueFactory(new PropertyValueFactory<>("sentiment"));
@@ -116,6 +128,7 @@ public class StockNewsApp extends Application {
         TableColumn<StockSignal, String> headline = new TableColumn<>("Latest headline");
         headline.setPrefWidth(260);
         headline.setCellValueFactory(new PropertyValueFactory<>("headline"));
+
         TableColumn<StockSignal, String> source = new TableColumn<>("Source");
         source.setPrefWidth(100);
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
@@ -125,7 +138,7 @@ public class StockNewsApp extends Application {
 
         table.setRowFactory(tv -> {
             TableRow<StockSignal> row = new TableRow<>() {
-                private boolean selectionListenerAdded;
+                private boolean listenerAdded;
 
                 private void applyRowStyle() {
                     StockSignal item = getItem();
@@ -133,14 +146,32 @@ public class StockNewsApp extends Application {
                         setStyle("-fx-background-color: white;");
                         return;
                     }
-                    long count = signals.stream()
-                        .filter(signal -> signal.getSymbol().equals(item.getSymbol()))
-                        .count();
                     if (isSelected()) {
                         setStyle("-fx-background-color: #1f4e78; -fx-text-fill: white;"
                             + " -fx-text-background-color: white; -fx-font-weight: bold;");
-                    } else if (count > 1) {
+                        return;
+                    }
+
+                    Set<String> itemSources = new HashSet<>();
+                    int companyCount = 0;
+                    for (StockSignal signal : signals) {
+                        if (signal.getSymbol().equals(item.getSymbol())) {
+                            companyCount++;
+                            if (signal.getSource() != null) itemSources.add(signal.getSource());
+                        }
+                    }
+                    Set<String> allSources = new HashSet<>();
+                    for (StockSignal signal : signals) {
+                        if (signal.getSymbol().equals(item.getSymbol()) && signal.getSource() != null) {
+                            allSources.add(signal.getSource());
+                        }
+                    }
+
+                    if (allSources.size() > 1) {
                         setStyle("-fx-background-color: #fff0b3; -fx-text-fill: #111111;"
+                            + " -fx-text-background-color: #111111; -fx-font-weight: bold;");
+                    } else if (companyCount > 1) {
+                        setStyle("-fx-background-color: white; -fx-text-fill: #111111;"
                             + " -fx-text-background-color: #111111; -fx-font-weight: bold;");
                     } else {
                         setStyle("-fx-background-color: white; -fx-text-fill: #111111;"
@@ -151,8 +182,8 @@ public class StockNewsApp extends Application {
                 @Override
                 protected void updateItem(StockSignal item, boolean empty) {
                     super.updateItem(item, empty);
-                    if (!selectionListenerAdded) {
-                        selectionListenerAdded = true;
+                    if (!listenerAdded) {
+                        listenerAdded = true;
                         selectedProperty().addListener((observable, oldValue, newValue) -> applyRowStyle());
                     }
                     applyRowStyle();
@@ -160,6 +191,63 @@ public class StockNewsApp extends Application {
             };
             return row;
         });
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        return table;
+    }
+
+    private TableView<AnalysisRow> createAnalysisTable() {
+        TableView<AnalysisRow> table = new TableView<>(analysisRows);
+        table.setStyle("-fx-background-color: white;");
+
+        TableColumn<AnalysisRow, String> symbol = new TableColumn<>("Symbol");
+        symbol.setPrefWidth(100);
+        symbol.setCellValueFactory(new PropertyValueFactory<>("symbol"));
+
+        TableColumn<AnalysisRow, String> company = new TableColumn<>("Company");
+        company.setPrefWidth(180);
+        company.setCellValueFactory(new PropertyValueFactory<>("company"));
+
+        TableColumn<AnalysisRow, Integer> mentions = new TableColumn<>("News Mentions");
+        mentions.setPrefWidth(110);
+        mentions.setCellValueFactory(new PropertyValueFactory<>("mentions"));
+
+        TableColumn<AnalysisRow, Integer> sources = new TableColumn<>("Sources");
+        sources.setPrefWidth(80);
+        sources.setCellValueFactory(new PropertyValueFactory<>("sourceCount"));
+
+        TableColumn<AnalysisRow, String> sourceNames = new TableColumn<>("Source Names");
+        sourceNames.setPrefWidth(220);
+        sourceNames.setCellValueFactory(new PropertyValueFactory<>("sourceNames"));
+
+        TableColumn<AnalysisRow, Integer> positive = new TableColumn<>("Positive");
+        positive.setPrefWidth(80);
+        positive.setCellValueFactory(new PropertyValueFactory<>("positiveCount"));
+
+        TableColumn<AnalysisRow, Integer> negative = new TableColumn<>("Negative");
+        negative.setPrefWidth(80);
+        negative.setCellValueFactory(new PropertyValueFactory<>("negativeCount"));
+
+        TableColumn<AnalysisRow, Integer> neutral = new TableColumn<>("Neutral");
+        neutral.setPrefWidth(80);
+        neutral.setCellValueFactory(new PropertyValueFactory<>("neutralCount"));
+
+        TableColumn<AnalysisRow, Integer> bestScore = new TableColumn<>("Best Score");
+        bestScore.setPrefWidth(90);
+        bestScore.setCellValueFactory(new PropertyValueFactory<>("bestScore"));
+
+        TableColumn<AnalysisRow, Double> avgRR = new TableColumn<>("Avg Risk:Reward");
+        avgRR.setPrefWidth(120);
+        avgRR.setCellValueFactory(new PropertyValueFactory<>("averageRiskReward"));
+        avgRR.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(Double value, boolean empty) {
+                super.updateItem(value, empty);
+                setText(empty || value == null || value == 0 ? "N/A" : "1 : " + String.format("%.2f", value));
+            }
+        });
+
+        table.getColumns().addAll(List.of(symbol, company, mentions, sources, sourceNames,
+            positive, negative, neutral, bestScore, avgRR));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         return table;
     }
@@ -189,6 +277,7 @@ public class StockNewsApp extends Application {
         };
         task.setOnSucceeded(e -> {
             signals.setAll(task.getValue());
+            updateAnalysis(task.getValue());
             status.setText("Updated: " + DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").format(java.time.LocalDateTime.now()));
             refresh.setDisable(false);
         });
@@ -199,6 +288,20 @@ public class StockNewsApp extends Application {
         Thread thread = new Thread(task, "news-refresh");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private void updateAnalysis(List<StockSignal> signalList) {
+        Map<String, AnalysisRow> grouped = new LinkedHashMap<>();
+        for (StockSignal signal : signalList) {
+            AnalysisRow row = grouped.computeIfAbsent(signal.getSymbol(),
+                symbol -> new AnalysisRow(symbol, signal.getCompany()));
+            row.add(signal);
+        }
+        List<AnalysisRow> sorted = new ArrayList<>(grouped.values());
+        sorted.sort(Comparator.comparingInt(AnalysisRow::getMentions).reversed()
+            .thenComparing(AnalysisRow::getBestScore).reversed()
+            .thenComparing(AnalysisRow::getSymbol));
+        analysisRows.setAll(sorted);
     }
 
     private void openSelected(StockSignal signal) {
@@ -251,75 +354,130 @@ public class StockNewsApp extends Application {
 
     private String riskReward(StockSignal signal) {
         return signal.getRiskRewardRatio() == 0
-            ? "N/A"
-            : String.format(java.util.Locale.US, "1:%.2f", signal.getRiskRewardRatio());
+            ? "N/A" : String.format(java.util.Locale.US, "1:%.2f", signal.getRiskRewardRatio());
     }
 
     private void showHelp() {
         Dialog<Void> helpDialog = new Dialog<>();
         helpDialog.setTitle("Stock News Agent Help");
-        helpDialog.setHeaderText("How to use the application");
+        helpDialog.setHeaderText("Complete application guide");
 
         TextArea helpContent = new TextArea();
         helpContent.setEditable(false);
         helpContent.setWrapText(true);
-        helpContent.setText("SENTIMENT\n"
-            + "Sentiment describes whether a news headline is positive, negative, or neutral.\n"
-            + "Example: 'TCS wins a large contract' is Positive; 'SBI reports heavy losses' is Negative.\n\n"
+        helpContent.setText("TABS\n"
+            + "News: shows every matching news recommendation as a separate row.\n"
+            + "Analysis: combines all rows for the same company and shows mention count, sources, sentiment totals, best score, and average risk-reward.\n\n"
+            + "SENTIMENT\n"
+            + "Positive: good/constructive keywords such as profit, growth, contract, approval, surge.\n"
+            + "Negative: risk/failure keywords such as loss, decline, fine, downgrade, delay, crash.\n"
+            + "Neutral: no strong positive or negative keyword matched.\n"
+            + "Example: 'TCS wins a $500 crore contract' is Positive. 'SBI reports a heavy loss' is Negative.\n\n"
             + "SCORE\n"
-            + "Score combines news age and sentiment:\n"
-            + "- News less than 24 hours old: +20 points\n"
-            + "- News 24–72 hours old: +10 points\n"
-            + "- Positive sentiment: +15 per positive news match\n"
-            + "- Negative sentiment: -15 per negative news match\n"
-            + "Example: A 10-hour-old positive TCS headline may receive 35 points (20 + 15).\n\n"
-            + "RISK : REWARD RATIO\n"
-            + "Risk is the difference from Entry Price to Stop Loss. Reward is the difference from Entry Price to Target Price.\n"
-            + "Example: Entry ₹100, Target ₹105, SL ₹97 means Reward ₹5, Risk ₹3, and the ratio is 1 : 1.67.\n"
-            + "Higher reward relative to risk is generally better, but verify market conditions before trading.\n\n"
-            + "MULTIPLE NEWS OR STOCKS\n"
-            + "One news article mentioning TCS and Infosys creates a separate row for each stock.\n"
-            + "If TCS appears in two news articles, both TCS rows are highlighted yellow.\n"
-            + "Target and stop-loss values are estimated percentages and are not guaranteed prices.\n\n"
-            + "SUGGESTED HOLDING PERIOD\n"
-            + "Positive news: 7 days, Neutral news: 5 days, Negative news: 2 days.\n"
-            + "Example: A positive TCS setup with TP ₹105 and SL ₹97 could be reviewed after 7 days.\n"
-            + "Holding estimates are not guarantees; exit earlier if price or news conditions change.\n\n"
-            + "NEWS DATE RANGE\n"
-            + "Only news published within the most recent 7 days is shown.\n"
-            + "Older RSS entries are excluded, and entries without a valid publication date are skipped.\n\n"
-            + "NEWS SOURCES\n"
-            + "Moneycontrol, Economic Times, NDTV Profit, Mint, Business Standard, and BusinessLine.\n"
-            + "Additional Google News searches cover HDFC, StockEdge, and INDMoney topics.\n"
-            + "Direct proprietary feeds from StockEdge and INDMoney are not added unless authorized.\n\n"
+            + "News less than 24 hours old: 20 base points.\n"
+            + "News 24–72 hours old: 10 base points.\n"
+            + "Positive headline match: +15. Negative headline match: -15.\n"
+            + "Example: a 10-hour-old positive TCS article scores 20 + 15 = 35.\n"
+            + "The score is a lightweight screening indicator, not a forecast or a buy/sell signal.\n\n"
+            + "PRICE AND TRADING LEVELS\n"
+            + "Current Price: latest quote or recent closing price from Yahoo Finance/NSE ticker lookup.\n"
+            + "Entry Price: current price used as the estimated entry reference.\n"
+            + "Target Price: +5% for Positive, +2% for Neutral/Negative.\n"
+            + "Stop Loss: -3% for Positive, -1.5% for Neutral/Negative.\n"
+            + "TP/SL remain N/A only when a live or fallback quote cannot be retrieved.\n"
+            + "Example: Entry ₹100, TP ₹105, SL ₹97.\n\n"
+            + "RISK : REWARD\n"
+            + "Reward = Target Price - Entry Price. Risk = Entry Price - Stop Loss.\n"
+            + "Example: Entry ₹100, TP ₹105, SL ₹97 gives Reward ₹5, Risk ₹3, Ratio 1 : 1.67.\n"
+            + "A higher ratio can mean better potential reward, but it does not guarantee success.\n\n"
+            + "ROW HIGHLIGHTING\n"
+            + "The same company reported by two or more different sources receives a yellow highlight.\n"
+            + "Repeated rows from the same source are bold, but are not highlighted yellow.\n"
+            + "Clicking a row gives it a dark-blue background with white text for readability.\n"
+            + "This makes cross-source confirmation easier and avoids over-emphasizing repeated duplicates.\n\n"
+            + "ANALYSIS TAB\n"
+            + "Mentions: number of news rows for the company.\n"
+            + "Sources: number of distinct source names reporting the company.\n"
+            + "Positive/Negative/Neutral: count of rows in each sentiment category.\n"
+            + "Best Score: highest individual news score for that company.\n"
+            + "Average Risk:Reward: mean of available risk-reward ratios.\n\n"
+            + "HOLDING PERIOD\n"
+            + "Positive: 7 days. Neutral: 5 days. Negative: 2 days.\n"
+            + "These are only research estimates. Exit sooner if TP, SL, news, or market conditions change.\n\n"
+            + "NEWS DATE RANGE AND SOURCES\n"
+            + "Only entries published in the previous 7 days are included.\n"
+            + "Sources include Moneycontrol, Economic Times, NDTV Profit, Mint, Business Standard, BusinessLine, and Google News searches.\n"
+            + "Direct StockEdge or INDMoney proprietary feeds require authorized access and are not assumed here.\n\n"
+            + "DOWNLOAD REPORT AND OPEN NEWS\n"
+            + "Download Report exports every News-tab row to CSV with all prices and metadata.\n"
+            + "Select a row and click Open selected news to view the source article.\n\n"
+            + "LIMITATIONS\n"
+            + "RSS availability can change. Yahoo quote availability can change. Sentiment is keyword based and may be inaccurate.\n"
+            + "Always verify prices, news, fundamentals, market hours, and risk. This tool is not investment advice.");
 
-            + "USE\n"
-            + "1. Refresh to load all current news and prices.\n"
-            + "2. Scroll vertically or horizontally to review every recommendation.\n"
-            + "3. Select a row to read it clearly; selected rows use a dark blue background.\n"
-            + "4. Open the selected news or download the complete CSV report.\n\n"
-            + "This tool is for research only and not investment advice.");
         helpContent.setStyle("-fx-font-size: 14px; -fx-padding: 10;");
         helpContent.setPrefSize(820, 520);
         helpDialog.getDialogPane().setContent(helpContent);
         helpDialog.getDialogPane().setPrefSize(860, 620);
-        helpDialog.getDialogPane().getStylesheets().add(
-            getClass().getResource("/stock-news.css").toExternalForm());
+        helpDialog.getDialogPane().getStylesheets().add(getClass().getResource("/stock-news.css").toExternalForm());
 
         ButtonType closeButton = new ButtonType("Close", ButtonBar.ButtonData.OK_DONE);
         helpDialog.getDialogPane().getButtonTypes().addAll(closeButton);
-
-        helpDialog.setResultConverter(dialogButton -> {
-            if (dialogButton == closeButton) {
-                return null;
-            }
-            return null;
-        });
-
         helpDialog.showAndWait();
     }
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    public static class AnalysisRow {
+        private final javafx.beans.property.StringProperty symbol = new javafx.beans.property.SimpleStringProperty();
+        private final javafx.beans.property.StringProperty company = new javafx.beans.property.SimpleStringProperty();
+        private final javafx.beans.property.IntegerProperty mentions = new javafx.beans.property.SimpleIntegerProperty();
+        private final javafx.beans.property.IntegerProperty sourceCount = new javafx.beans.property.SimpleIntegerProperty();
+        private final javafx.beans.property.StringProperty sourceNames = new javafx.beans.property.SimpleStringProperty();
+        private final javafx.beans.property.IntegerProperty positiveCount = new javafx.beans.property.SimpleIntegerProperty();
+        private final javafx.beans.property.IntegerProperty negativeCount = new javafx.beans.property.SimpleIntegerProperty();
+        private final javafx.beans.property.IntegerProperty neutralCount = new javafx.beans.property.SimpleIntegerProperty();
+        private final javafx.beans.property.IntegerProperty bestScore = new javafx.beans.property.SimpleIntegerProperty();
+        private final javafx.beans.property.DoubleProperty averageRiskReward = new javafx.beans.property.SimpleDoubleProperty();
+
+        private final Set<String> sources = new HashSet<>();
+        private double riskRewardTotal;
+        private int riskRewardValues;
+
+        AnalysisRow(String symbol, String company) {
+            this.symbol.set(symbol);
+            this.company.set(company);
+        }
+
+        void add(StockSignal signal) {
+            mentions.set(mentions.get() + 1);
+            if (signal.getSource() != null && !signal.getSource().isBlank()) sources.add(signal.getSource());
+            sourceCount.set(sources.size());
+            sourceNames.set(String.join(", ", sources.stream().sorted().toList()));
+
+            if ("Positive".equals(signal.getSentiment())) positiveCount.set(positiveCount.get() + 1);
+            else if ("Negative".equals(signal.getSentiment())) negativeCount.set(negativeCount.get() + 1);
+            else neutralCount.set(neutralCount.get() + 1);
+
+            bestScore.set(Math.max(bestScore.get(), signal.getScore()));
+            if (signal.getRiskRewardRatio() > 0) {
+                riskRewardTotal += signal.getRiskRewardRatio();
+                riskRewardValues++;
+                averageRiskReward.set(riskRewardTotal / riskRewardValues);
+            }
+        }
+
+        public String getSymbol() { return symbol.get(); }
+        public String getCompany() { return company.get(); }
+        public int getMentions() { return mentions.get(); }
+        public int getSourceCount() { return sourceCount.get(); }
+        public String getSourceNames() { return sourceNames.get(); }
+        public int getPositiveCount() { return positiveCount.get(); }
+        public int getNegativeCount() { return negativeCount.get(); }
+        public int getNeutralCount() { return neutralCount.get(); }
+        public int getBestScore() { return bestScore.get(); }
+        public double getAverageRiskReward() { return averageRiskReward.get(); }
     }
 }
