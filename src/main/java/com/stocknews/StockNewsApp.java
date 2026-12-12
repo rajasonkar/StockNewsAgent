@@ -103,7 +103,6 @@ public class StockNewsApp extends Application {
 
         TableColumn<StockSignal, Double> current = priceColumn("Current Price", "currentPrice", 110);
         TableColumn<StockSignal, Double> entry = priceColumn("Entry Price", "entryPrice", 110);
-        TableColumn<StockSignal, Double> exit = priceColumn("Exit Price", "exitPrice", 110);
         TableColumn<StockSignal, Double> target = priceColumn("Target Price (TP)", "targetPrice", 120);
         TableColumn<StockSignal, Double> stop = priceColumn("Stop Loss (SL)", "stopLoss", 110);
 
@@ -131,7 +130,7 @@ public class StockNewsApp extends Application {
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
 
         table.getColumns().addAll(List.of(serial, symbol, company, newsDate, score, sentiment,
-            current, entry, exit, target, stop, riskReward, holdDays, headline, source));
+            current, entry, target, stop, riskReward, holdDays, headline, source));
 
         table.setRowFactory(tv -> {
             TableRow<StockSignal> row = new TableRow<>() {
@@ -340,12 +339,12 @@ public class StockNewsApp extends Application {
         if (file == null) return;
 
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Exit Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Headline,Source,URL\n");
+            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Headline,Source,URL\n");
             for (StockSignal signal : signals) {
                 writer.write(String.join(",",
                     String.valueOf(signal.getSerial()), csv(signal.getSymbol()), csv(signal.getCompany()),
                     csv(signal.getNewsDate()), String.valueOf(signal.getScore()), csv(signal.getSentiment()),
-                    price(signal.getCurrentPrice()), price(signal.getEntryPrice()), price(signal.getExitPrice()),
+                    price(signal.getCurrentPrice()), price(signal.getEntryPrice()),
                     price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal),
                     String.valueOf(signal.getHoldDays()), csv(signal.getHeadline()),
                     csv(signal.getSource()), csv(signal.getUrl())));
