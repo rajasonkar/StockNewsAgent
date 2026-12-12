@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -87,10 +88,15 @@ public class NewsAgent {
                             double risk = entryPrice > 0 ? entryPrice - stopLoss : 0;
                             double riskRewardRatio = risk > 0 ? round(reward / risk) : 0;
 
+                            String newsDate = published.atZone(ZoneId.of("Asia/Kolkata"))
+                                .format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm"));
+                            int holdDays = positive ? 7 : "Negative".equals(sentimentName) ? 2 : 5;
+
                             result.add(new StockSignal(stock.getKey(), stock.getValue(), score,
                                 sentimentName, title, sourceName(feedUrl),
                                 entry.getLink() == null ? feedUrl : entry.getLink(),
-                                currentPrice, entryPrice, targetPrice, stopLoss, riskRewardRatio));
+                                currentPrice, entryPrice, targetPrice, stopLoss, riskRewardRatio,
+                                0, newsDate, holdDays));
                         }
                     }
                 }
@@ -102,6 +108,9 @@ public class NewsAgent {
         result.removeIf(signal -> signal.getScore() <= 0);
         result.sort(Comparator.comparingInt(StockSignal::getScore).reversed()
             .thenComparing(StockSignal::getSymbol));
+        for (int i = 0; i < result.size(); i++) {
+            result.get(i).setSerial(i + 1);
+        }
         if (result.isEmpty()) throw new IllegalStateException("No matching stock news was available. Check internet access or try again later.");
         return result;
     }

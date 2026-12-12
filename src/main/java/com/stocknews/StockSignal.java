@@ -15,11 +15,14 @@ public class StockSignal {
     private final DoubleProperty targetPrice = new SimpleDoubleProperty();
     private final DoubleProperty stopLoss = new SimpleDoubleProperty();
     private final DoubleProperty riskRewardRatio = new SimpleDoubleProperty();
+    private final IntegerProperty serial = new SimpleIntegerProperty();
+    private final StringProperty newsDate = new SimpleStringProperty();
+    private final IntegerProperty holdDays = new SimpleIntegerProperty();
 
     public StockSignal(String symbol, String company, int score, String sentiment,
                        String headline, String source, String url,
                        double currentPrice, double entryPrice, double targetPrice, double stopLoss,
-                       double riskRewardRatio) {
+                       double riskRewardRatio, int serial, String newsDate, int holdDays) {
         this.symbol.set(symbol);
         this.company.set(company);
         this.score.set(score);
@@ -32,7 +35,26 @@ public class StockSignal {
         this.targetPrice.set(targetPrice);
         this.stopLoss.set(stopLoss);
         this.riskRewardRatio.set(riskRewardRatio);
+        this.serial.set(serial);
+        this.newsDate.set(newsDate);
+        this.holdDays.set(holdDays);
     }
+
+    public void setSerial(int serial) { this.serial.set(serial); }
+    public void setSymbol(String symbol) { this.symbol.set(symbol); }
+    public void setCompany(String company) { this.company.set(company); }
+    public void setScore(int score) { this.score.set(score); }
+    public void setSentiment(String sentiment) { this.sentiment.set(sentiment); }
+    public void setHeadline(String headline) { this.headline.set(headline); }
+    public void setSource(String source) { this.source.set(source); }
+    public void setUrl(String url) { this.url.set(url); }
+    public void setCurrentPrice(double currentPrice) { this.currentPrice.set(currentPrice); }
+    public void setEntryPrice(double entryPrice) { this.entryPrice.set(entryPrice); }
+    public void setTargetPrice(double targetPrice) { this.targetPrice.set(targetPrice); }
+    public void setStopLoss(double stopLoss) { this.stopLoss.set(stopLoss); }
+    public void setRiskRewardRatio(double riskRewardRatio) { this.riskRewardRatio.set(riskRewardRatio); }
+    public void setNewsDate(String newsDate) { this.newsDate.set(newsDate); }
+    public void setHoldDays(int holdDays) { this.holdDays.set(holdDays); }
 
     public String getSymbol() { return symbol.get(); }
     public String getCompany() { return company.get(); }
@@ -46,4 +68,7 @@ public class StockSignal {
     public double getTargetPrice() { return targetPrice.get(); }
     public double getStopLoss() { return stopLoss.get(); }
     public double getRiskRewardRatio() { return riskRewardRatio.get(); }
+    public int getSerial() { return serial.get(); }
+    public String getNewsDate() { return newsDate.get(); }
+    public int getHoldDays() { return holdDays.get(); }
 }

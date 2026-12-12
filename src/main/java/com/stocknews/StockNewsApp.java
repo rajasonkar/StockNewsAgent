@@ -12,6 +12,7 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.scene.control.Pagination;
 
 import java.awt.Desktop;
 import java.io.*;
@@ -24,20 +25,24 @@ public class StockNewsApp extends Application {
     private final ObservableList<StockSignal> signals = FXCollections.observableArrayList();
     private final NewsAgent agent = new NewsAgent();
     private final Label status = new Label("Ready");
+    private Pagination pagination;
 
     @Override
     public void start(Stage stage) {
         TableView<StockSignal> table = createTable();
 
+        pagination = new Pagination(1, 0);
+        pagination.setPageFactory(pageIndex -> {
+            updatePage(table, pageIndex);
+            return table;
+        });
+
         Button refresh = new Button("Refresh latest news");
         refresh.setOnAction(e -> refreshNews(table, refresh));
-
         Button openNews = new Button("Open selected news");
         openNews.setOnAction(e -> openSelected(table.getSelectionModel().getSelectedItem()));
-
         Button download = new Button("Download Report");
         download.setOnAction(e -> downloadReport(stage));
-
         Button help = new Button("Help");
         help.setOnAction(e -> showHelp());
 
@@ -45,13 +50,17 @@ public class StockNewsApp extends Application {
         disclaimer.setStyle("-fx-text-fill: #a33;");
 
         HBox controls = new HBox(10, refresh, openNews, download, help);
-        BorderPane root = new BorderPane(table);
+        controls.setStyle("-fx-background-color: white;");
+        BorderPane root = new BorderPane(pagination);
+        root.setStyle("-fx-background-color: white;");
         VBox top = new VBox(8, controls, status, disclaimer);
+        top.setStyle("-fx-background-color: white;");
         top.setPadding(new Insets(10));
         root.setTop(top);
         root.setPadding(new Insets(0, 10, 10, 10));
 
         Scene scene = new Scene(root, 1320, 620);
+        scene.getRoot().setStyle("-fx-base: white; -fx-background-color: white;");
         stage.setTitle("Indian Stock News Agent");
         stage.setScene(scene);
         stage.setMaximized(true);
@@ -60,20 +69,24 @@ public class StockNewsApp extends Application {
     }
 
     private TableView<StockSignal> createTable() {
-        TableView<StockSignal> table = new TableView<>(signals);
+        TableView<StockSignal> table = new TableView<>();
+        table.setStyle("-fx-background-color: white;");
 
+        TableColumn<StockSignal, Integer> serial = new TableColumn<>("S. No.");
+        serial.setPrefWidth(55);
+        serial.setCellValueFactory(new PropertyValueFactory<>("serial"));
         TableColumn<StockSignal, String> symbol = new TableColumn<>("Symbol");
         symbol.setPrefWidth(90);
         symbol.setCellValueFactory(new PropertyValueFactory<>("symbol"));
-
         TableColumn<StockSignal, String> company = new TableColumn<>("Company");
         company.setPrefWidth(155);
         company.setCellValueFactory(new PropertyValueFactory<>("company"));
-
+        TableColumn<StockSignal, String> newsDate = new TableColumn<>("News Date");
+        newsDate.setPrefWidth(145);
+        newsDate.setCellValueFactory(new PropertyValueFactory<>("newsDate"));
         TableColumn<StockSignal, Integer> score = new TableColumn<>("Score");
         score.setPrefWidth(65);
         score.setCellValueFactory(new PropertyValueFactory<>("score"));
-
         TableColumn<StockSignal, String> sentiment = new TableColumn<>("Sentiment");
         sentiment.setPrefWidth(85);
         sentiment.setCellValueFactory(new PropertyValueFactory<>("sentiment"));
@@ -82,6 +95,7 @@ public class StockNewsApp extends Application {
         TableColumn<StockSignal, Double> entry = priceColumn("Entry Price", "entryPrice", 110);
         TableColumn<StockSignal, Double> target = priceColumn("Target Price (TP)", "targetPrice", 120);
         TableColumn<StockSignal, Double> stop = priceColumn("Stop Loss (SL)", "stopLoss", 110);
+
         TableColumn<StockSignal, Double> riskReward = new TableColumn<>("Risk : Reward");
         riskReward.setPrefWidth(110);
         riskReward.setCellValueFactory(new PropertyValueFactory<>("riskRewardRatio"));
@@ -93,21 +107,26 @@ public class StockNewsApp extends Application {
             }
         });
 
+        TableColumn<StockSignal, Integer> holdDays = new TableColumn<>("Hold (Days)");
+        holdDays.setPrefWidth(90);
+        holdDays.setCellValueFactory(new PropertyValueFactory<>("holdDays"));
+
         TableColumn<StockSignal, String> headline = new TableColumn<>("Latest headline");
         headline.setPrefWidth(260);
         headline.setCellValueFactory(new PropertyValueFactory<>("headline"));
-
         TableColumn<StockSignal, String> source = new TableColumn<>("Source");
         source.setPrefWidth(100);
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
 
-        table.getColumns().addAll(List.of(symbol, company, score, sentiment, current, entry, target, stop, riskReward, headline, source));
+        table.getColumns().addAll(List.of(serial, symbol, company, newsDate, score, sentiment,
+            current, entry, target, stop, riskReward, holdDays, headline, source));
+
         table.setRowFactory(tv -> new TableRow<>() {
             @Override
             protected void updateItem(StockSignal item, boolean empty) {
                 super.updateItem(item, empty);
                 if (empty || item == null) {
-                    setStyle("");
+                    setStyle("-fx-background-color: white;");
                     return;
                 }
                 long count = signals.stream()
@@ -115,7 +134,7 @@ public class StockNewsApp extends Application {
                     .count();
                 setStyle(count > 1
                     ? "-fx-background-color: #fff0b3; -fx-font-weight: bold;"
-                    : "");
+                    : "-fx-background-color: white;");
             }
         });
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
@@ -136,6 +155,17 @@ public class StockNewsApp extends Application {
         return column;
     }
 
+    private void updatePage(TableView<StockSignal> table, int pageIndex) {
+        int pageSize = 20;
+        int fromIndex = pageIndex * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, signals.size());
+        if (fromIndex >= signals.size()) {
+            table.setItems(FXCollections.observableArrayList());
+        } else {
+            table.setItems(FXCollections.observableArrayList(signals.subList(fromIndex, toIndex)));
+        }
+    }
+
     private void refreshNews(TableView<StockSignal> table, Button refresh) {
         refresh.setDisable(true);
         status.setText("Fetching news and live prices...");
@@ -147,6 +177,10 @@ public class StockNewsApp extends Application {
         };
         task.setOnSucceeded(e -> {
             signals.setAll(task.getValue());
+            int pageCount = Math.max(1, (int) Math.ceil(signals.size() / 20.0));
+            pagination.setPageCount(pageCount);
+            pagination.setCurrentPageIndex(0);
+            updatePage(table, 0);
             status.setText("Updated: " + DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").format(java.time.LocalDateTime.now()));
             refresh.setDisable(false);
         });
@@ -181,12 +215,14 @@ public class StockNewsApp extends Application {
         if (file == null) return;
 
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-            writer.write("Symbol,Company,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Headline,Source,URL\n");
+            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Headline,Source,URL\n");
             for (StockSignal signal : signals) {
                 writer.write(String.join(",",
-                    csv(signal.getSymbol()), csv(signal.getCompany()), String.valueOf(signal.getScore()),
-                    csv(signal.getSentiment()), price(signal.getCurrentPrice()), price(signal.getEntryPrice()),
-                    price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal), csv(signal.getHeadline()),
+                    String.valueOf(signal.getSerial()), csv(signal.getSymbol()), csv(signal.getCompany()),
+                    csv(signal.getNewsDate()), String.valueOf(signal.getScore()), csv(signal.getSentiment()),
+                    price(signal.getCurrentPrice()), price(signal.getEntryPrice()),
+                    price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal),
+                    String.valueOf(signal.getHoldDays()), csv(signal.getHeadline()),
                     csv(signal.getSource()), csv(signal.getUrl())));
                 writer.newLine();
             }
@@ -233,6 +269,12 @@ public class StockNewsApp extends Application {
             + "One news article mentioning TCS and Infosys creates a separate row for each stock.\n"
             + "If TCS appears in two news articles, both TCS rows are highlighted yellow.\n"
             + "Target and stop-loss values are estimated percentages and are not guaranteed prices.\n\n"
+            + "SUGGESTED HOLDING PERIOD\n"
+            + "Positive news: 7 days, Neutral news: 5 days, Negative news: 2 days.\n"
+            + "Example: A positive TCS setup with TP ₹105 and SL ₹97 could be reviewed after 7 days.\n"
+            + "Holding estimates are not guarantees; exit earlier if price or news conditions change.\n\n"
+            + "PAGES\n"
+            + "Use the page numbers below the table to browse 20 recommendations per page.\n\n"
             + "USE\n"
             + "1. Refresh to load current news and prices.\n"
             + "2. Select a row and open the source article.\n"
