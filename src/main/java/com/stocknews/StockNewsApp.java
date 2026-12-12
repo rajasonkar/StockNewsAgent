@@ -111,6 +111,7 @@ public class StockNewsApp extends Application {
 
         TableColumn<StockSignal, Double> current = priceColumn("Current Price", "currentPrice", 110);
         TableColumn<StockSignal, Double> entry = priceColumn("Entry Price", "entryPrice", 110);
+        TableColumn<StockSignal, Double> exit = priceColumn("Exit Price", "exitPrice", 110);
         TableColumn<StockSignal, Double> target = priceColumn("Target Price (TP)", "targetPrice", 120);
         TableColumn<StockSignal, Double> stop = priceColumn("Stop Loss (SL)", "stopLoss", 110);
 
@@ -129,7 +130,7 @@ public class StockNewsApp extends Application {
         holdDays.setPrefWidth(90);
         holdDays.setCellValueFactory(new PropertyValueFactory<>("holdDays"));
 
-        TableColumn<StockSignal, Integer> quantity = new TableColumn<>("Quantity");
+        TableColumn<StockSignal, Integer> quantity = new TableColumn<>("Number of Shares");
         quantity.setPrefWidth(75);
         quantity.setCellValueFactory(new PropertyValueFactory<>("quantity"));
 
@@ -152,7 +153,7 @@ public class StockNewsApp extends Application {
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
 
         table.getColumns().addAll(List.of(serial, symbol, company, newsDate, score, sentiment,
-            current, entry, target, stop, riskReward, holdDays, quantity, pnlAmount, pnlPercent, headline, source));
+            current, entry, exit, target, stop, riskReward, holdDays, quantity, pnlAmount, pnlPercent, headline, source));
 
         table.setRowFactory(tv -> {
             TableRow<StockSignal> row = new TableRow<>() {
@@ -305,6 +306,7 @@ public class StockNewsApp extends Application {
                     if (old.isPnlCalculated()) {
                         signal.setPnlCalculated(true);
                         signal.setEntryPrice(old.getEntryPrice());
+                        signal.setExitPrice(old.getExitPrice());
                         signal.setQuantity(old.getQuantity());
                         calculatePnl(signal);
                     }
@@ -360,12 +362,12 @@ public class StockNewsApp extends Application {
         if (file == null) return;
 
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Quantity,P/L Amount,P/L %,Headline,Source,URL\n");
+            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Exit Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Number of Shares,P/L Amount,P/L %,Headline,Source,URL\n");
             for (StockSignal signal : signals) {
                 writer.write(String.join(",",
                     String.valueOf(signal.getSerial()), csv(signal.getSymbol()), csv(signal.getCompany()),
                     csv(signal.getNewsDate()), String.valueOf(signal.getScore()), csv(signal.getSentiment()),
-                    price(signal.getCurrentPrice()), price(signal.getEntryPrice()),
+                    price(signal.getCurrentPrice()), price(signal.getEntryPrice()), price(signal.getExitPrice()),
                     price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal),
                     String.valueOf(signal.getHoldDays()), String.valueOf(signal.getQuantity()),
                     pnlAmountCsv(signal), pnlPercentCsv(signal), csv(signal.getHeadline()),
@@ -461,10 +463,10 @@ public class StockNewsApp extends Application {
             + "Always verify prices, news, fundamentals, market hours, and risk. This tool is not investment advice.\n\n"
             + "PROFIT / LOSS CALCULATOR\n"
             + "Select a stock in the News tab and click Profit / Loss.\n"
-            + "Enter your purchase price and quantity. The app calculates:\n"
-            + "P/L Amount = (Latest Price - Purchase Price) x Quantity.\n"
-            + "P/L Percentage = ((Latest Price - Purchase Price) / Purchase Price) x 100.\n"
-            + "Example: Purchase ₹100, latest ₹105, quantity 10 = Profit ₹50 and +5.00%.\n"
+            + "Enter Entry Price, Exit Price, and Number of Shares. The app calculates:\n"
+            + "P/L Amount = (Exit Price - Entry Price) x Number of Shares.\n"
+            + "P/L Percentage = ((Exit Price - Entry Price) / Entry Price) x 100.\n"
+            + "Example: Entry ₹100, Exit ₹105, 10 shares = Profit ₹50 and +5.00%.\n"
             + "P/L becomes Loss with a red value when the latest price is below the purchase price.\n"
             + "Click Refresh latest news to recalculate P/L using the newest available live or closing price.\n\n");
 
@@ -490,18 +492,22 @@ public class StockNewsApp extends Application {
         dialog.setTitle("Profit / Loss Calculator");
         dialog.setHeaderText(signal.getSymbol() + " - " + signal.getCompany());
 
-        TextField purchasePrice = new TextField(String.format(java.util.Locale.US, "%.2f",
+        TextField entryPrice = new TextField(String.format(java.util.Locale.US, "%.2f",
             signal.getEntryPrice() > 0 ? signal.getEntryPrice() : signal.getCurrentPrice()));
-        TextField quantity = new TextField(String.valueOf(signal.getQuantity() > 0 ? signal.getQuantity() : 1));
+        TextField exitPrice = new TextField(String.format(java.util.Locale.US, "%.2f",
+            signal.getExitPrice() > 0 ? signal.getExitPrice() : signal.getCurrentPrice()));
+        TextField shares = new TextField(String.valueOf(signal.getQuantity() > 0 ? signal.getQuantity() : 1));
 
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(10);
         grid.setPadding(new Insets(15));
-        grid.add(new Label("Purchase Price (₹)"), 0, 0);
-        grid.add(purchasePrice, 1, 0);
-        grid.add(new Label("Quantity"), 0, 1);
-        grid.add(quantity, 1, 1);
+        grid.add(new Label("Entry Price (₹)"), 0, 0);
+        grid.add(entryPrice, 1, 0);
+        grid.add(new Label("Exit Price (₹)"), 0, 1);
+        grid.add(exitPrice, 1, 1);
+        grid.add(new Label("Number of Shares"), 0, 2);
+        grid.add(shares, 1, 2);
         dialog.getDialogPane().setContent(grid);
 
         ButtonType calculate = new ButtonType("Calculate", ButtonBar.ButtonData.OK_DONE);
@@ -510,11 +516,13 @@ public class StockNewsApp extends Application {
         dialog.showAndWait().ifPresent(button -> {
             if (button != calculate) return;
             try {
-                double purchase = Double.parseDouble(purchasePrice.getText().trim());
-                int qty = Integer.parseInt(quantity.getText().trim());
-                if (purchase <= 0 || qty <= 0) throw new NumberFormatException();
+                double entry = Double.parseDouble(entryPrice.getText().trim());
+                double exit = Double.parseDouble(exitPrice.getText().trim());
+                int qty = Integer.parseInt(shares.getText().trim());
+                if (entry <= 0 || exit <= 0 || qty <= 0) throw new NumberFormatException();
 
-                signal.setEntryPrice(purchase);
+                signal.setEntryPrice(entry);
+                signal.setExitPrice(exit);
                 signal.setQuantity(qty);
                 signal.setPnlCalculated(true);
                 calculatePnl(signal);
@@ -527,22 +535,22 @@ public class StockNewsApp extends Application {
                     + " (" + String.format("%.2f", pnlPercent) + "%)");
                 table.refresh();
             } catch (NumberFormatException ex) {
-                status.setText("Enter a valid purchase price and quantity.");
+                status.setText("Enter valid Entry Price, Exit Price, and Number of Shares.");
             }
         });
     }
 
     private void calculatePnl(StockSignal signal) {
-        double purchase = signal.getEntryPrice();
-        double latest = signal.getCurrentPrice();
+        double entry = signal.getEntryPrice();
+        double exit = signal.getExitPrice();
         int qty = signal.getQuantity();
-        if (purchase <= 0 || latest <= 0 || qty <= 0) {
+        if (entry <= 0 || exit <= 0 || qty <= 0) {
             signal.setProfitLossAmount(0);
             signal.setProfitLossPercent(0);
             return;
         }
-        double amount = (latest - purchase) * qty;
-        double percent = ((latest - purchase) / purchase) * 100.0;
+        double amount = (exit - entry) * qty;
+        double percent = ((exit - entry) / entry) * 100.0;
         signal.setProfitLossAmount(amount);
         signal.setProfitLossPercent(percent);
     }

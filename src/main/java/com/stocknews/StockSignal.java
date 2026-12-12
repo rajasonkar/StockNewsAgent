@@ -22,6 +22,7 @@ public class StockSignal {
     private final DoubleProperty profitLossAmount = new SimpleDoubleProperty();
     private final DoubleProperty profitLossPercent = new SimpleDoubleProperty();
     private final BooleanProperty pnlCalculated = new SimpleBooleanProperty(false);
+    private final DoubleProperty exitPrice = new SimpleDoubleProperty();
 
     public StockSignal(String symbol, String company, int score, String sentiment,
                        String headline, String source, String url,
@@ -45,6 +46,7 @@ public class StockSignal {
         this.quantity.set(1);
         this.profitLossAmount.set(0);
         this.profitLossPercent.set(0);
+        this.exitPrice.set(currentPrice);
     }
 
     public void setSerial(int serial) { this.serial.set(serial); }
@@ -66,6 +68,7 @@ public class StockSignal {
     public void setProfitLossAmount(double profitLossAmount) { this.profitLossAmount.set(profitLossAmount); }
     public void setProfitLossPercent(double profitLossPercent) { this.profitLossPercent.set(profitLossPercent); }
     public void setPnlCalculated(boolean pnlCalculated) { this.pnlCalculated.set(pnlCalculated); }
+    public void setExitPrice(double exitPrice) { this.exitPrice.set(exitPrice); }
 
     public String getSymbol() { return symbol.get(); }
     public String getCompany() { return company.get(); }
@@ -86,4 +89,5 @@ public class StockSignal {
     public double getProfitLossAmount() { return profitLossAmount.get(); }
     public double getProfitLossPercent() { return profitLossPercent.get(); }
     public boolean isPnlCalculated() { return pnlCalculated.get(); }
+    public double getExitPrice() { return exitPrice.get(); }
 }
