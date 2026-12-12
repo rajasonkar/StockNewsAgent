@@ -61,15 +61,7 @@ public class StockNewsApp extends Application {
         content.setTop(top);
         content.setPadding(new Insets(0, 10, 10, 10));
 
-        ScrollPane applicationScroller = new ScrollPane(content);
-        applicationScroller.setFitToWidth(false);
-        applicationScroller.setFitToHeight(true);
-        applicationScroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        applicationScroller.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        applicationScroller.setPannable(false);
-        content.setPrefWidth(1800);
-
-        Scene scene = new Scene(applicationScroller, 1320, 620);
+        Scene scene = new Scene(content, 1320, 620);
         scene.getStylesheets().add(getClass().getResource("/stock-news.css").toExternalForm());
         scene.getRoot().setStyle("-fx-base: white; -fx-background-color: white;"
             + " -fx-control-inner-background: white; -fx-focus-color: transparent;");
