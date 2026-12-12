@@ -12,7 +12,6 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import javafx.scene.control.Pagination;
 
 import java.awt.Desktop;
 import java.io.*;
@@ -25,17 +24,12 @@ public class StockNewsApp extends Application {
     private final ObservableList<StockSignal> signals = FXCollections.observableArrayList();
     private final NewsAgent agent = new NewsAgent();
     private final Label status = new Label("Ready");
-    private Pagination pagination;
 
     @Override
     public void start(Stage stage) {
         TableView<StockSignal> table = createTable();
 
-        pagination = new Pagination(1, 0);
-        pagination.setPageFactory(pageIndex -> {
-            updatePage(table, pageIndex);
-            return table;
-        });
+        table.setItems(signals);
 
         Button refresh = new Button("Refresh latest news");
         refresh.setOnAction(e -> refreshNews(table, refresh));
@@ -51,7 +45,7 @@ public class StockNewsApp extends Application {
 
         HBox controls = new HBox(10, refresh, openNews, download, help);
         controls.setStyle("-fx-background-color: white;");
-        BorderPane root = new BorderPane(pagination);
+        BorderPane root = new BorderPane(table);
         root.setStyle("-fx-background-color: white;");
         VBox top = new VBox(8, controls, status, disclaimer);
         top.setStyle("-fx-background-color: white;");
@@ -60,7 +54,10 @@ public class StockNewsApp extends Application {
         root.setPadding(new Insets(0, 10, 10, 10));
 
         Scene scene = new Scene(root, 1320, 620);
-        scene.getRoot().setStyle("-fx-base: white; -fx-background-color: white;");
+        scene.getStylesheets().add(getClass().getResource("/stock-news.css").toExternalForm());
+        scene.getRoot().setStyle("-fx-base: white; -fx-background-color: white;"
+            + " -fx-control-inner-background: white;"
+            + " -fx-focus-color: transparent; -fx-faint-focus-color: transparent;");
         stage.setTitle("Indian Stock News Agent");
         stage.setScene(scene);
         stage.setMaximized(true);
@@ -121,21 +118,42 @@ public class StockNewsApp extends Application {
         table.getColumns().addAll(List.of(serial, symbol, company, newsDate, score, sentiment,
             current, entry, target, stop, riskReward, holdDays, headline, source));
 
-        table.setRowFactory(tv -> new TableRow<>() {
-            @Override
-            protected void updateItem(StockSignal item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setStyle("-fx-background-color: white;");
-                    return;
+        table.setRowFactory(tv -> {
+            TableRow<StockSignal> row = new TableRow<>() {
+                private boolean selectionListenerAdded;
+
+                private void applyRowStyle() {
+                    StockSignal item = getItem();
+                    if (item == null || isEmpty()) {
+                        setStyle("-fx-background-color: white;");
+                        return;
+                    }
+                    long count = signals.stream()
+                        .filter(signal -> signal.getSymbol().equals(item.getSymbol()))
+                        .count();
+                    if (isSelected()) {
+                        setStyle("-fx-background-color: #1f4e78; -fx-text-fill: white;"
+                            + " -fx-text-background-color: white; -fx-font-weight: bold;");
+                    } else if (count > 1) {
+                        setStyle("-fx-background-color: #fff0b3; -fx-text-fill: #111111;"
+                            + " -fx-text-background-color: #111111; -fx-font-weight: bold;");
+                    } else {
+                        setStyle("-fx-background-color: white; -fx-text-fill: #111111;"
+                            + " -fx-text-background-color: #111111;");
+                    }
                 }
-                long count = signals.stream()
-                    .filter(signal -> signal.getSymbol().equals(item.getSymbol()))
-                    .count();
-                setStyle(count > 1
-                    ? "-fx-background-color: #fff0b3; -fx-font-weight: bold;"
-                    : "-fx-background-color: white;");
-            }
+
+                @Override
+                protected void updateItem(StockSignal item, boolean empty) {
+                    super.updateItem(item, empty);
+                    if (!selectionListenerAdded) {
+                        selectionListenerAdded = true;
+                        selectedProperty().addListener((observable, oldValue, newValue) -> applyRowStyle());
+                    }
+                    applyRowStyle();
+                }
+            };
+            return row;
         });
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         return table;
@@ -155,17 +173,6 @@ public class StockNewsApp extends Application {
         return column;
     }
 
-    private void updatePage(TableView<StockSignal> table, int pageIndex) {
-        int pageSize = 20;
-        int fromIndex = pageIndex * pageSize;
-        int toIndex = Math.min(fromIndex + pageSize, signals.size());
-        if (fromIndex >= signals.size()) {
-            table.setItems(FXCollections.observableArrayList());
-        } else {
-            table.setItems(FXCollections.observableArrayList(signals.subList(fromIndex, toIndex)));
-        }
-    }
-
     private void refreshNews(TableView<StockSignal> table, Button refresh) {
         refresh.setDisable(true);
         status.setText("Fetching news and live prices...");
@@ -177,10 +184,6 @@ public class StockNewsApp extends Application {
         };
         task.setOnSucceeded(e -> {
             signals.setAll(task.getValue());
-            int pageCount = Math.max(1, (int) Math.ceil(signals.size() / 20.0));
-            pagination.setPageCount(pageCount);
-            pagination.setCurrentPageIndex(0);
-            updatePage(table, 0);
             status.setText("Updated: " + DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").format(java.time.LocalDateTime.now()));
             refresh.setDisable(false);
         });
@@ -273,12 +276,11 @@ public class StockNewsApp extends Application {
             + "Positive news: 7 days, Neutral news: 5 days, Negative news: 2 days.\n"
             + "Example: A positive TCS setup with TP ₹105 and SL ₹97 could be reviewed after 7 days.\n"
             + "Holding estimates are not guarantees; exit earlier if price or news conditions change.\n\n"
-            + "PAGES\n"
-            + "Use the page numbers below the table to browse 20 recommendations per page.\n\n"
             + "USE\n"
-            + "1. Refresh to load current news and prices.\n"
-            + "2. Select a row and open the source article.\n"
-            + "3. Download Report saves the complete table as CSV.\n\n"
+            + "1. Refresh to load all current news and prices.\n"
+            + "2. Scroll vertically or horizontally to review every recommendation.\n"
+            + "3. Select a row to read it clearly; selected rows use a dark blue background.\n"
+            + "4. Open the selected news or download the complete CSV report.\n\n"
             + "This tool is for research only and not investment advice.");
         alert.showAndWait();
     }

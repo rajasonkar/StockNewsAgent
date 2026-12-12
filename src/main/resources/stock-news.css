@@ -1,0 +1,35 @@
+root, .pane, .border-pane, .v-box, .h-box, .table-view,
+.table-view .column-header-background, .table-view .filler,
+.scroll-pane, .scroll-pane > .viewport,
+.scroll-bar, .scroll-bar .track {
+    -fx-background-color: white;
+}
+
+.table-view {
+    -fx-control-inner-background: white;
+    -fx-table-cell-border-color: #e8e8e8;
+}
+
+.table-view .table-cell {
+    -fx-text-fill: #111111;
+}
+
+.table-row-cell:filled:selected,
+.table-row-cell:filled:selected:focused {
+    -fx-background-color: #1f4e78;
+}
+
+.table-row-cell:filled:selected .table-cell,
+.table-row-cell:filled:selected:focused .table-cell {
+    -fx-text-fill: white;
+}
+
+.scroll-bar:vertical,
+.scroll-bar:horizontal {
+    -fx-background-color: white;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: #cfcfcf;
+    -fx-background-radius: 6;
+}
