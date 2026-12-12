@@ -20,8 +20,13 @@ public class NewsAgent {
     private static final Map<String, String> COMPANIES = new LinkedHashMap<>();
     private static final Map<String, Integer> POSITIVE = new LinkedHashMap<>();
     private static final Map<String, Integer> NEGATIVE = new LinkedHashMap<>();
+    private static final Map<String, String> TICKER_ALIASES = new HashMap<>();
 
     static {
+        TICKER_ALIASES.put("SBI", "SBIN");
+        TICKER_ALIASES.put("ZOMATO", "ETERNAL");
+        TICKER_ALIASES.put("TATAMOTORS", "TMPV");
+
         put("RELIANCE", "Reliance Industries"); put("TCS", "Tata Consultancy Services");
         put("HDFCBANK", "HDFC Bank"); put("ICICIBANK", "ICICI Bank"); put("INFY", "Infosys");
         put("BHARTIARTL", "Bharti Airtel"); put("ITC", "ITC"); put("SBI", "State Bank of India");
@@ -166,19 +171,44 @@ public class NewsAgent {
     }
 
     private double fetchCurrentPrice(String symbol) {
-        try {
-            String ticker = symbol.replace("&", "-").replace(".", "-") + ".NS";
-            URI uri = URI.create("https://query1.finance.yahoo.com/v8/finance/chart/" + ticker + "?range=1d&interval=1m");
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
-            HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(12))
-                .header("User-Agent", "Mozilla/5.0").GET().build();
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) return 0;
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("\\\"regularMarketPrice\\\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)")
-                .matcher(response.body());
-            if (matcher.find()) return Double.parseDouble(matcher.group(1));
-        } catch (Exception ignored) {
+        String tickerSymbol = TICKER_ALIASES.getOrDefault(symbol, symbol)
+            .replace("&", "%26").replace(".", "-");
+
+        for (String range : List.of("1d", "5d")) {
+            try {
+                URI uri = URI.create("https://query1.finance.yahoo.com/v8/finance/chart/"
+                    + tickerSymbol + ".NS?range=" + range + "&interval=1d");
+                HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+                HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(12))
+                    .header("User-Agent", "Mozilla/5.0").GET().build();
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) continue;
+
+                java.util.regex.Matcher regular = java.util.regex.Pattern
+                    .compile("\\\"regularMarketPrice\\\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)")
+                    .matcher(response.body());
+                if (regular.find()) {
+                    double price = Double.parseDouble(regular.group(1));
+                    if (price > 0) return price;
+                }
+
+                java.util.regex.Matcher closes = java.util.regex.Pattern
+                    .compile("\\\"close\\\"\\s*:\\s*\\[(.*?)\\]")
+                    .matcher(response.body());
+                if (closes.find()) {
+                    String[] values = closes.group(1).split(",");
+                    for (int i = values.length - 1; i >= 0; i--) {
+                        if (!values[i].trim().equals("null")) {
+                            try {
+                                double price = Double.parseDouble(values[i].trim());
+                                if (price > 0) return price;
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
         }
         return 0;
     }
