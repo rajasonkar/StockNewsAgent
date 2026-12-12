@@ -45,6 +45,8 @@ public class NewsAgent {
 
     public List<StockSignal> analyzeLatestNews() throws Exception {
         Map<String, Candidate> candidates = new LinkedHashMap<>();
+        Map<String, Double> priceCache = new HashMap<>();
+        List<StockSignal> result = new ArrayList<>();
         List<String> feeds = List.of(
             "https://www.moneycontrol.com/rss/latestnews.xml",
             "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
@@ -75,17 +77,20 @@ public class NewsAgent {
                             int ageScore = ageHours <= 24 ? 20 : ageHours <= 72 ? 10 : 0;
                             int score = ageScore + sentiment * 15;
 
-                            Candidate candidate = candidates.computeIfAbsent(stock.getKey(),
-                                k -> new Candidate(stock.getKey(), stock.getValue(), -1000));
-                            if (score > candidate.score) {
-                                candidate.score = score;
-                                candidate.sentiment = sentiment > 0 ? "Positive" : sentiment < 0 ? "Negative" : "Neutral";
-                                candidate.headline = title;
-                                candidate.source = sourceName(feedUrl);
-                                candidate.url = entry.getLink() == null ? feedUrl : entry.getLink();
-                            } else if (sentiment > 0 && score == candidate.score) {
-                                candidate.score += 2;
-                            }
+                            String sentimentName = sentiment > 0 ? "Positive" : sentiment < 0 ? "Negative" : "Neutral";
+                            double currentPrice = priceCache.computeIfAbsent(stock.getKey(), this::fetchCurrentPrice);
+                            double entryPrice = currentPrice;
+                            boolean positive = "Positive".equals(sentimentName);
+                            double targetPrice = currentPrice > 0 ? round(currentPrice * (positive ? 1.05 : 1.02)) : 0;
+                            double stopLoss = currentPrice > 0 ? round(currentPrice * (positive ? 0.97 : 0.985)) : 0;
+                            double reward = targetPrice > 0 ? targetPrice - entryPrice : 0;
+                            double risk = entryPrice > 0 ? entryPrice - stopLoss : 0;
+                            double riskRewardRatio = risk > 0 ? round(reward / risk) : 0;
+
+                            result.add(new StockSignal(stock.getKey(), stock.getValue(), score,
+                                sentimentName, title, sourceName(feedUrl),
+                                entry.getLink() == null ? feedUrl : entry.getLink(),
+                                currentPrice, entryPrice, targetPrice, stopLoss, riskRewardRatio));
                         }
                     }
                 }
@@ -94,20 +99,9 @@ public class NewsAgent {
             }
         }
 
-        List<StockSignal> result = new ArrayList<>();
-        for (Candidate candidate : candidates.values()) {
-            if (candidate.score > 0) {
-                double currentPrice = fetchCurrentPrice(candidate.symbol);
-                double entryPrice = currentPrice;
-                boolean positive = "Positive".equals(candidate.sentiment);
-                double targetPrice = currentPrice > 0 ? round(currentPrice * (positive ? 1.05 : 1.02)) : 0;
-                double stopLoss = currentPrice > 0 ? round(currentPrice * (positive ? 0.97 : 0.985)) : 0;
-                result.add(new StockSignal(candidate.symbol, candidate.company, candidate.score,
-                    candidate.sentiment, candidate.headline, candidate.source, candidate.url,
-                    currentPrice, entryPrice, targetPrice, stopLoss));
-            }
-        }
-        result.sort(Comparator.comparingInt(StockSignal::getScore).reversed());
+        result.removeIf(signal -> signal.getScore() <= 0);
+        result.sort(Comparator.comparingInt(StockSignal::getScore).reversed()
+            .thenComparing(StockSignal::getSymbol));
         if (result.isEmpty()) throw new IllegalStateException("No matching stock news was available. Check internet access or try again later.");
         return result;
     }

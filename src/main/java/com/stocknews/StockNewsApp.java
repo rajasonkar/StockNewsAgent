@@ -54,6 +54,7 @@ public class StockNewsApp extends Application {
         Scene scene = new Scene(root, 1320, 620);
         stage.setTitle("Indian Stock News Agent");
         stage.setScene(scene);
+        stage.setMaximized(true);
         stage.show();
         refresh.fire();
     }
@@ -81,6 +82,16 @@ public class StockNewsApp extends Application {
         TableColumn<StockSignal, Double> entry = priceColumn("Entry Price", "entryPrice", 110);
         TableColumn<StockSignal, Double> target = priceColumn("Target Price (TP)", "targetPrice", 120);
         TableColumn<StockSignal, Double> stop = priceColumn("Stop Loss (SL)", "stopLoss", 110);
+        TableColumn<StockSignal, Double> riskReward = new TableColumn<>("Risk : Reward");
+        riskReward.setPrefWidth(110);
+        riskReward.setCellValueFactory(new PropertyValueFactory<>("riskRewardRatio"));
+        riskReward.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(Double value, boolean empty) {
+                super.updateItem(value, empty);
+                setText(empty || value == null || value == 0 ? "N/A" : "1 : " + String.format("%.2f", value));
+            }
+        });
 
         TableColumn<StockSignal, String> headline = new TableColumn<>("Latest headline");
         headline.setPrefWidth(260);
@@ -90,7 +101,23 @@ public class StockNewsApp extends Application {
         source.setPrefWidth(100);
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
 
-        table.getColumns().addAll(List.of(symbol, company, score, sentiment, current, entry, target, stop, headline, source));
+        table.getColumns().addAll(List.of(symbol, company, score, sentiment, current, entry, target, stop, riskReward, headline, source));
+        table.setRowFactory(tv -> new TableRow<>() {
+            @Override
+            protected void updateItem(StockSignal item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setStyle("");
+                    return;
+                }
+                long count = signals.stream()
+                    .filter(signal -> signal.getSymbol().equals(item.getSymbol()))
+                    .count();
+                setStyle(count > 1
+                    ? "-fx-background-color: #fff0b3; -fx-font-weight: bold;"
+                    : "");
+            }
+        });
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         return table;
     }
@@ -154,12 +181,12 @@ public class StockNewsApp extends Application {
         if (file == null) return;
 
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-            writer.write("Symbol,Company,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Headline,Source,URL\n");
+            writer.write("Symbol,Company,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Headline,Source,URL\n");
             for (StockSignal signal : signals) {
                 writer.write(String.join(",",
                     csv(signal.getSymbol()), csv(signal.getCompany()), String.valueOf(signal.getScore()),
                     csv(signal.getSentiment()), price(signal.getCurrentPrice()), price(signal.getEntryPrice()),
-                    price(signal.getTargetPrice()), price(signal.getStopLoss()), csv(signal.getHeadline()),
+                    price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal), csv(signal.getHeadline()),
                     csv(signal.getSource()), csv(signal.getUrl())));
                 writer.newLine();
             }
@@ -178,18 +205,39 @@ public class StockNewsApp extends Application {
         return "\"" + value.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\"";
     }
 
+    private String riskReward(StockSignal signal) {
+        return signal.getRiskRewardRatio() == 0
+            ? "N/A"
+            : String.format(java.util.Locale.US, "1:%.2f", signal.getRiskRewardRatio());
+    }
+
     private void showHelp() {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("Stock News Agent Help");
         alert.setHeaderText("How to use the application");
-        alert.setContentText("1. Refresh latest news to scan RSS feeds.\n"
-            + "2. Live current prices are fetched when available.\n"
-            + "3. Entry Price equals the latest price; Target Price and Stop Loss are estimated risk levels.\n"
-            + "4. TP is 5% above positive setups or 2% above neutral/negative setups.\n"
-            + "5. SL is 3% below positive setups or 1.5% below neutral/negative setups.\n"
-            + "6. Select a row and click Open selected news for the source article.\n"
-            + "7. Download Report exports all visible signals to CSV.\n\n"
-            + "These values are estimates for research only, not financial advice.");
+        alert.setContentText("SENTIMENT\n"
+            + "Sentiment describes whether a news headline is positive, negative, or neutral.\n"
+            + "Example: 'TCS wins a large contract' is Positive; 'SBI reports heavy losses' is Negative.\n\n"
+            + "SCORE\n"
+            + "Score combines news age and sentiment:\n"
+            + "- News less than 24 hours old: +20 points\n"
+            + "- News 24–72 hours old: +10 points\n"
+            + "- Positive sentiment: +15 per positive news match\n"
+            + "- Negative sentiment: -15 per negative news match\n"
+            + "Example: A 10-hour-old positive TCS headline may receive 35 points (20 + 15).\n\n"
+            + "RISK : REWARD RATIO\n"
+            + "Risk is the difference from Entry Price to Stop Loss. Reward is the difference from Entry Price to Target Price.\n"
+            + "Example: Entry ₹100, Target ₹105, SL ₹97 means Reward ₹5, Risk ₹3, and the ratio is 1 : 1.67.\n"
+            + "Higher reward relative to risk is generally better, but verify market conditions before trading.\n\n"
+            + "MULTIPLE NEWS OR STOCKS\n"
+            + "One news article mentioning TCS and Infosys creates a separate row for each stock.\n"
+            + "If TCS appears in two news articles, both TCS rows are highlighted yellow.\n"
+            + "Target and stop-loss values are estimated percentages and are not guaranteed prices.\n\n"
+            + "USE\n"
+            + "1. Refresh to load current news and prices.\n"
+            + "2. Select a row and open the source article.\n"
+            + "3. Download Report saves the complete table as CSV.\n\n"
+            + "This tool is for research only and not investment advice.");
         alert.showAndWait();
     }
 
