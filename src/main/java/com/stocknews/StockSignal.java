@@ -18,6 +18,10 @@ public class StockSignal {
     private final IntegerProperty serial = new SimpleIntegerProperty();
     private final StringProperty newsDate = new SimpleStringProperty();
     private final IntegerProperty holdDays = new SimpleIntegerProperty();
+    private final IntegerProperty quantity = new SimpleIntegerProperty();
+    private final DoubleProperty profitLossAmount = new SimpleDoubleProperty();
+    private final DoubleProperty profitLossPercent = new SimpleDoubleProperty();
+    private final BooleanProperty pnlCalculated = new SimpleBooleanProperty(false);
 
     public StockSignal(String symbol, String company, int score, String sentiment,
                        String headline, String source, String url,
@@ -38,6 +42,9 @@ public class StockSignal {
         this.serial.set(serial);
         this.newsDate.set(newsDate);
         this.holdDays.set(holdDays);
+        this.quantity.set(1);
+        this.profitLossAmount.set(0);
+        this.profitLossPercent.set(0);
     }
 
     public void setSerial(int serial) { this.serial.set(serial); }
@@ -55,6 +62,10 @@ public class StockSignal {
     public void setRiskRewardRatio(double riskRewardRatio) { this.riskRewardRatio.set(riskRewardRatio); }
     public void setNewsDate(String newsDate) { this.newsDate.set(newsDate); }
     public void setHoldDays(int holdDays) { this.holdDays.set(holdDays); }
+    public void setQuantity(int quantity) { this.quantity.set(quantity); }
+    public void setProfitLossAmount(double profitLossAmount) { this.profitLossAmount.set(profitLossAmount); }
+    public void setProfitLossPercent(double profitLossPercent) { this.profitLossPercent.set(profitLossPercent); }
+    public void setPnlCalculated(boolean pnlCalculated) { this.pnlCalculated.set(pnlCalculated); }
 
     public String getSymbol() { return symbol.get(); }
     public String getCompany() { return company.get(); }
@@ -71,4 +82,8 @@ public class StockSignal {
     public int getSerial() { return serial.get(); }
     public String getNewsDate() { return newsDate.get(); }
     public int getHoldDays() { return holdDays.get(); }
+    public int getQuantity() { return quantity.get(); }
+    public double getProfitLossAmount() { return profitLossAmount.get(); }
+    public double getProfitLossPercent() { return profitLossPercent.get(); }
+    public boolean isPnlCalculated() { return pnlCalculated.get(); }
 }

@@ -44,11 +44,13 @@ public class StockNewsApp extends Application {
         download.setOnAction(e -> downloadReport(stage));
         Button help = new Button("Help");
         help.setOnAction(e -> showHelp());
+        Button pnl = new Button("Profit / Loss");
+        pnl.setOnAction(e -> showPnlCalculator(newsTable));
 
         Label disclaimer = new Label("Research tool only — estimates are not investment advice. Verify live prices before trading.");
         disclaimer.setStyle("-fx-text-fill: #a33;");
 
-        HBox controls = new HBox(10, refresh, openNews, download, help);
+        HBox controls = new HBox(10, refresh, openNews, pnl, download, help);
         controls.setStyle("-fx-background-color: white;");
 
         BorderPane content = new BorderPane(tabPane);
@@ -127,6 +129,20 @@ public class StockNewsApp extends Application {
         holdDays.setPrefWidth(90);
         holdDays.setCellValueFactory(new PropertyValueFactory<>("holdDays"));
 
+        TableColumn<StockSignal, Integer> quantity = new TableColumn<>("Quantity");
+        quantity.setPrefWidth(75);
+        quantity.setCellValueFactory(new PropertyValueFactory<>("quantity"));
+
+        TableColumn<StockSignal, Double> pnlAmount = new TableColumn<>("P/L Amount");
+        pnlAmount.setPrefWidth(110);
+        pnlAmount.setCellValueFactory(new PropertyValueFactory<>("profitLossAmount"));
+        pnlAmount.setCellFactory(col -> pnlAmountCell(false));
+
+        TableColumn<StockSignal, Double> pnlPercent = new TableColumn<>("P/L %");
+        pnlPercent.setPrefWidth(90);
+        pnlPercent.setCellValueFactory(new PropertyValueFactory<>("profitLossPercent"));
+        pnlPercent.setCellFactory(col -> pnlAmountCell(true));
+
         TableColumn<StockSignal, String> headline = new TableColumn<>("Latest headline");
         headline.setPrefWidth(260);
         headline.setCellValueFactory(new PropertyValueFactory<>("headline"));
@@ -136,7 +152,7 @@ public class StockNewsApp extends Application {
         source.setCellValueFactory(new PropertyValueFactory<>("source"));
 
         table.getColumns().addAll(List.of(serial, symbol, company, newsDate, score, sentiment,
-            current, entry, target, stop, riskReward, holdDays, headline, source));
+            current, entry, target, stop, riskReward, holdDays, quantity, pnlAmount, pnlPercent, headline, source));
 
         table.setRowFactory(tv -> {
             TableRow<StockSignal> row = new TableRow<>() {
@@ -280,8 +296,22 @@ public class StockNewsApp extends Application {
             }
         };
         task.setOnSucceeded(e -> {
-            signals.setAll(task.getValue());
-            updateAnalysis(task.getValue());
+            Map<String, StockSignal> previous = new HashMap<>();
+            for (StockSignal signal : signals) previous.put(signal.getSymbol(), signal);
+            List<StockSignal> refreshed = task.getValue();
+            for (StockSignal signal : refreshed) {
+                StockSignal old = previous.get(signal.getSymbol());
+                if (old != null && old.getQuantity() > 0 && old.getEntryPrice() > 0) {
+                    if (old.isPnlCalculated()) {
+                        signal.setPnlCalculated(true);
+                        signal.setEntryPrice(old.getEntryPrice());
+                        signal.setQuantity(old.getQuantity());
+                        calculatePnl(signal);
+                    }
+                }
+            }
+            signals.setAll(refreshed);
+            updateAnalysis(refreshed);
             status.setText("Updated: " + DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").format(java.time.LocalDateTime.now()));
             refresh.setDisable(false);
         });
@@ -330,14 +360,15 @@ public class StockNewsApp extends Application {
         if (file == null) return;
 
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
-            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Headline,Source,URL\n");
+            writer.write("Serial,Symbol,Company,News Date,Score,Sentiment,Current Price,Entry Price,Target Price,Stop Loss,Risk:Reward,Hold Days,Quantity,P/L Amount,P/L %,Headline,Source,URL\n");
             for (StockSignal signal : signals) {
                 writer.write(String.join(",",
                     String.valueOf(signal.getSerial()), csv(signal.getSymbol()), csv(signal.getCompany()),
                     csv(signal.getNewsDate()), String.valueOf(signal.getScore()), csv(signal.getSentiment()),
                     price(signal.getCurrentPrice()), price(signal.getEntryPrice()),
                     price(signal.getTargetPrice()), price(signal.getStopLoss()), riskReward(signal),
-                    String.valueOf(signal.getHoldDays()), csv(signal.getHeadline()),
+                    String.valueOf(signal.getHoldDays()), String.valueOf(signal.getQuantity()),
+                    pnlAmountCsv(signal), pnlPercentCsv(signal), csv(signal.getHeadline()),
                     csv(signal.getSource()), csv(signal.getUrl())));
                 writer.newLine();
             }
@@ -359,6 +390,16 @@ public class StockNewsApp extends Application {
     private String riskReward(StockSignal signal) {
         return signal.getRiskRewardRatio() == 0
             ? "N/A" : String.format(java.util.Locale.US, "1:%.2f", signal.getRiskRewardRatio());
+    }
+
+    private String pnlAmountCsv(StockSignal signal) {
+        return !signal.isPnlCalculated() || signal.getQuantity() <= 0 ? "N/A" :
+            String.format(java.util.Locale.US, "%.2f", signal.getProfitLossAmount());
+    }
+
+    private String pnlPercentCsv(StockSignal signal) {
+        return !signal.isPnlCalculated() || signal.getQuantity() <= 0 ? "N/A" :
+            String.format(java.util.Locale.US, "%.2f", signal.getProfitLossPercent());
     }
 
     private void showHelp() {
@@ -417,7 +458,15 @@ public class StockNewsApp extends Application {
             + "Select a row and click Open selected news to view the source article.\n\n"
             + "LIMITATIONS\n"
             + "RSS availability can change. Yahoo quote availability can change. Sentiment is keyword based and may be inaccurate.\n"
-            + "Always verify prices, news, fundamentals, market hours, and risk. This tool is not investment advice.");
+            + "Always verify prices, news, fundamentals, market hours, and risk. This tool is not investment advice.\n\n"
+            + "PROFIT / LOSS CALCULATOR\n"
+            + "Select a stock in the News tab and click Profit / Loss.\n"
+            + "Enter your purchase price and quantity. The app calculates:\n"
+            + "P/L Amount = (Latest Price - Purchase Price) x Quantity.\n"
+            + "P/L Percentage = ((Latest Price - Purchase Price) / Purchase Price) x 100.\n"
+            + "Example: Purchase ₹100, latest ₹105, quantity 10 = Profit ₹50 and +5.00%.\n"
+            + "P/L becomes Loss with a red value when the latest price is below the purchase price.\n"
+            + "Click Refresh latest news to recalculate P/L using the newest available live or closing price.\n\n");
 
         helpContent.setStyle("-fx-font-size: 14px; -fx-padding: 10;");
         helpContent.setPrefSize(820, 520);
@@ -428,6 +477,104 @@ public class StockNewsApp extends Application {
         ButtonType closeButton = new ButtonType("Close", ButtonBar.ButtonData.OK_DONE);
         helpDialog.getDialogPane().getButtonTypes().addAll(closeButton);
         helpDialog.showAndWait();
+    }
+
+    private void showPnlCalculator(TableView<StockSignal> table) {
+        StockSignal signal = table.getSelectionModel().getSelectedItem();
+        if (signal == null) {
+            status.setText("Select a stock row before calculating profit or loss.");
+            return;
+        }
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Profit / Loss Calculator");
+        dialog.setHeaderText(signal.getSymbol() + " - " + signal.getCompany());
+
+        TextField purchasePrice = new TextField(String.format(java.util.Locale.US, "%.2f",
+            signal.getEntryPrice() > 0 ? signal.getEntryPrice() : signal.getCurrentPrice()));
+        TextField quantity = new TextField(String.valueOf(signal.getQuantity() > 0 ? signal.getQuantity() : 1));
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(15));
+        grid.add(new Label("Purchase Price (₹)"), 0, 0);
+        grid.add(purchasePrice, 1, 0);
+        grid.add(new Label("Quantity"), 0, 1);
+        grid.add(quantity, 1, 1);
+        dialog.getDialogPane().setContent(grid);
+
+        ButtonType calculate = new ButtonType("Calculate", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(calculate, ButtonType.CANCEL);
+
+        dialog.showAndWait().ifPresent(button -> {
+            if (button != calculate) return;
+            try {
+                double purchase = Double.parseDouble(purchasePrice.getText().trim());
+                int qty = Integer.parseInt(quantity.getText().trim());
+                if (purchase <= 0 || qty <= 0) throw new NumberFormatException();
+
+                signal.setEntryPrice(purchase);
+                signal.setQuantity(qty);
+                signal.setPnlCalculated(true);
+                calculatePnl(signal);
+
+                double pnlAmount = signal.getProfitLossAmount();
+                double pnlPercent = signal.getProfitLossPercent();
+                String outcome = pnlAmount > 0 ? "PROFIT" : pnlAmount < 0 ? "LOSS" : "NO CHANGE";
+                status.setText(outcome + " for " + qty + " shares of " + signal.getSymbol()
+                    + ": ₹" + String.format("%.2f", Math.abs(pnlAmount))
+                    + " (" + String.format("%.2f", pnlPercent) + "%)");
+                table.refresh();
+            } catch (NumberFormatException ex) {
+                status.setText("Enter a valid purchase price and quantity.");
+            }
+        });
+    }
+
+    private void calculatePnl(StockSignal signal) {
+        double purchase = signal.getEntryPrice();
+        double latest = signal.getCurrentPrice();
+        int qty = signal.getQuantity();
+        if (purchase <= 0 || latest <= 0 || qty <= 0) {
+            signal.setProfitLossAmount(0);
+            signal.setProfitLossPercent(0);
+            return;
+        }
+        double amount = (latest - purchase) * qty;
+        double percent = ((latest - purchase) / purchase) * 100.0;
+        signal.setProfitLossAmount(amount);
+        signal.setProfitLossPercent(percent);
+    }
+
+    private TableCell<StockSignal, Double> pnlAmountCell(boolean percent) {
+        return new TableCell<>() {
+            @Override
+            protected void updateItem(Double value, boolean empty) {
+                super.updateItem(value, empty);
+                if (empty || value == null || signalQuantityMissing(getTableRow().getItem())) {
+                    setText("N/A");
+                    setStyle("-fx-text-fill: #777777;");
+                    return;
+                }
+                if (value > 0) {
+                    setText(percent ? String.format("+%.2f%%", value)
+                        : String.format("+₹%.2f", value));
+                    setStyle("-fx-text-fill: #147a2c; -fx-font-weight: bold;");
+                } else if (value < 0) {
+                    setText(percent ? String.format("%.2f%%", value)
+                        : String.format("-₹%.2f", Math.abs(value)));
+                    setStyle("-fx-text-fill: #b32121; -fx-font-weight: bold;");
+                } else {
+                    setText(percent ? "0.00%" : "₹0.00");
+                    setStyle("-fx-text-fill: #555555;");
+                }
+            }
+        };
+    }
+
+    private boolean signalQuantityMissing(StockSignal signal) {
+        return signal == null || !signal.isPnlCalculated() || signal.getQuantity() <= 0;
     }
 
     public static void main(String[] args) {
