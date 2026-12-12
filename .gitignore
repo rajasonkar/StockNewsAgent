@@ -1,0 +1,17 @@
+# Eclipse
+.settings/
+.classpath
+.project
+
+# Maven build output
+.target/
+target/
+
+# Bundled Maven / archives
+apache-maven-3.9.11/
+apache-maven.zip
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+*.log
