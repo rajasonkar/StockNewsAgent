@@ -105,7 +105,7 @@ public class StockNewsApp extends Application {
             new Label("Minimum Score:"), minScore);
         filterRow.setStyle("-fx-background-color: white;");
 
-        Canvas candleCanvas = new Canvas(1100, 520);
+        Canvas candleCanvas = new Canvas(2200, 520);
         candleCanvas.setStyle("-fx-background-color: white;");
 
         ComboBox<String> chartPeriod = new ComboBox<>();
@@ -124,7 +124,16 @@ public class StockNewsApp extends Application {
             if (item != null) updateCandlestickChart(item, candleCanvas, technicalLabel, newValue);
         });
 
-        VBox chartContent = new VBox(10, chartControls, technicalLabel, candleCanvas);
+        ScrollPane chartScroller = new ScrollPane(candleCanvas);
+        chartScroller.setPrefHeight(540);
+        chartScroller.setFitToHeight(false);
+        chartScroller.setFitToWidth(false);
+        chartScroller.setPannable(true);
+        chartScroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        chartScroller.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        chartScroller.setStyle("-fx-background-color: white; -fx-background: white;");
+
+        VBox chartContent = new VBox(10, chartControls, technicalLabel, chartScroller);
         chartContent.setPadding(new Insets(10));
         chartContent.setStyle("-fx-background-color: white;");
         Tab chartTab = new Tab("Charts", chartContent);
